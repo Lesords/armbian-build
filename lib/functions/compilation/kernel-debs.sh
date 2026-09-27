@@ -661,7 +661,8 @@ function kernel_package_callback_linux_headers() {
 
 			# Restore build-time config after all make steps. See: https://github.com/armbian/build/issues/9425
 			if [[ -f include/generated/.armbian-build.tar.gz ]]; then
-				tar -C . -xzf include/generated/.armbian-build.tar.gz
+				# Tolerate ENOSYS from openat2-less qemu-user-static on the build host; warn instead of failing the build.
+				tar -C . -xzf include/generated/.armbian-build.tar.gz || echo "WARN: could not restore build-time include/config (qemu openat2?); on-target module builds may misbehave"
 				rm -f include/generated/.armbian-build.tar.gz
 			fi
 		EOT_POSTINST_FINISH
