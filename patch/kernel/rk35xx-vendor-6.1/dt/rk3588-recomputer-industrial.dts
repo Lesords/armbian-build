@@ -19,7 +19,42 @@
 #include "rk3588.dtsi"
 #include "rk3588-rk806-single.dtsi"
 #include "rk3588-linux.dtsi"
-#include "recomputer-rk3588-devkit-cam.dtsi"
+/* TODO(industrial): EVT carrier - devkit camera dtsi not applicable.
+ * EVT has 2x 4-lane MIPI CSI connectors on CSI0/CSI1 hosts (I2C1 control);
+ * add sensor nodes once the camera module selection is known. */
+
+/*
+ * EVT SoC GPIO map (extracted from carrier sheet 06 "SODIMM 2/3" + module
+ * netlist, pin numbers = SODIMM pins on the SoM connector):
+ *   GPIO3_B1 (87)  TYPE-C CC controller (AW35615, FUSB302-compatible) INT, active low
+ *   GPIO3_A7 (118) TYPEC5V_PWREN_H (Type-C VBUS source enable)
+ *   GPIO3_A3 (124) HDMI1_TX_ON_H (enable strobe, name inherited from devkit)
+ *   GPIO3_A4 (126) VCC3V3_SYS_EN (system 3V3 rail enable)
+ *   GPIO3_A0 (127) M2E_BT_WAKE (M.2 E-key BT wake)
+ *   GPIO3_A1 (128) M2M_ALERT  (M.2 M slot alert)
+ *   GPIO1_C6 (228) FAN_PWM  = PWM15_M2
+ *   GPIO3_C5 (218) FAN_TACH (fan tachometer input)
+ *   GPIO3_D0 (230) BUZZER   (plain GPIO, no hardware PWM on this pin)
+ *   GPIO1_D2 (106) WATCHDOG_EN (SGM706 feed enable; pin = SPI1_CLK_M2)
+ *   GPIO1_D1 (108) RST_WDI (watchdog WDI; pin = SPI1_MISO_M2)  [MOSI/MISO order TBD]
+ *   GPIO1_D0 (104) CODEC_RST (TLV320 reset; pin = SPI1_MOSI_M2) [MOSI/MISO order TBD]
+ *   GPIO1_D5 (112) I2C0_INT (PCA9535 interrupt; pin = SPI1_CS1_M2)
+ *   GPIO4_B1 (ball AL24, module) CAN INT# from MCP2518FD (active low)
+ *   GPIO4_A2 (ball AM29, SODIMM 223) PCIE30X1_1_PERSTN_M1, reused by the
+ *               carrier as RTL8111H ETH_RST (netlist join proven)
+ *   POWER_EN_L (SODIMM 237) carrier power-hold into the SoM, active low
+ *   CH344L is clocked by its own 8MHz crystal (X7, XI/XO) - no SoC clock.
+ *   SPI0_M3 group (91/93/97) SX1261 LoRa on the mini-PCIe area (GPIO06-11)
+ * Module GbE: U52 PHY (MAE0621A-Q3I) on RGMII to GMAC0 (MDC/MDIO + TXD0-3) -
+ * TODO(industrial): enable &gmac0 once the vendor GMAC node + phy-mode are
+ * confirmed against this PHY's datasheet.
+ * RTCs: SoM PCF8563 on I2C6_M0 @0x51 (32K source, INT=ball L30);
+ * carrier PCF8563 on I2C0 @0x51 (INT -> SYS_RESET, scheduled reset).
+ * Only watchdog/buzzer stay userspace-GPIO.
+ * CH344L quad USB-UART (no DT node; driver question): UART1->RS485_1,
+ * UART2->RS485_2 (both isolated TPT7487 + B0505S, DTR doubles as DE),
+ * UART3->RS232_1 (SP3232), UART4 spare.
+ */
 
 / {
 	model = "Seeed Studio Recomputer rk3588 Industrial";
@@ -28,22 +63,10 @@
 	/delete-node/ chosen;
 
 	aliases {
-		ethernet0 = &rtl_eth0;
-		ethernet1 = &rtl_eth1;
-	};
-
-	adc-keys {
-		compatible = "adc-keys";
-		io-channels = <&saradc 1>;
-		io-channel-names = "buttons";
-		keyup-threshold-microvolt = <1800000>;
-		status = "okay";
-
-		volumeup-key {
-			linux,code = <KEY_VOLUMEUP>;
-			label = "volume up";
-			press-threshold-microvolt = <1750000>;
-		};
+		/* EVT: RJ45#2 = RTL8111H on PCIE20_0 (r8169). RJ45#1 is the native GMAC
+		 * PHY on the SoM (module sheet 19) - TODO(industrial): enable &gmac and
+		 * add its alias once the module PHY part/pins are confirmed. */
+		ethernet0 = &rtl8111_eth;
 	};
 
 	vcc12v0_sys: vcc12v-dcin {
@@ -75,23 +98,17 @@
 		vin-supply = <&vcc5v0_sys>;
 	};
 
-	vcc5v0_usb_eth: vcc5v0-usb-eth-regulator {
-		compatible = "regulator-fixed";
-		enable-active-high;
-		gpio = <&gpio3 RK_PB3 GPIO_ACTIVE_HIGH>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&vcc5v0_usb_eth_en>;
-		regulator-name = "vcc5v0_usb_eth";
-		regulator-min-microvolt = <5000000>;
-		regulator-max-microvolt = <5000000>;
-		vin-supply = <&vcc12v0_sys>;
-	};
+	/* TODO(industrial): hub/PCIe 5V power enable GPIO differs on EVT (VBUS_A_EN,
+	 * VBUS_B_EN per USB hub sheets) - board regulator kept always-on until the
+	 * pin map from the EVT schematic is extracted. */
 
 
 	vcc5v0_typec: vcc5v0-typec-regulator {
 		compatible = "regulator-fixed";
 		enable-active-high;
-		gpio = <&gpio1 RK_PB2 GPIO_ACTIVE_HIGH>;
+		/* Netlist join: TYPEC5V_PWREN_H = SODIMM 118 = GPIO3_A7 (devkit
+		 * used GPIO1_B2 - wrong on EVT). */
+		gpio = <&gpio3 RK_PA7 GPIO_ACTIVE_HIGH>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&typec5v_pwren>;
 		regulator-name = "vcc5v0_typec";
@@ -104,11 +121,10 @@
 
 	vcc3v3_ext: vcc3v3-ext-regulator {
 		compatible = "regulator-fixed";
-		enable-active-high;
-		gpio = <&gpio3 RK_PC3 GPIO_ACTIVE_HIGH>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&usb_sys_en>;
-
+		/* TODO(industrial): devkit drove this with GPIO3_C3 (usb_sys_en);
+		 * EVT USB hub power-enable pin TBD - always-on for now. */
+		regulator-always-on;
+		regulator-boot-on;
 		regulator-name = "vcc3v3_ext";
 		regulator-min-microvolt = <3300000>;
 		regulator-max-microvolt = <3300000>;
@@ -128,93 +144,36 @@
 	};
 
 
-	vcc3v3_pcie_clk: vcc3v3-pcie-clk-regulator {
-		regulator-boot-on;
-		regulator-always-on;
-		compatible = "regulator-fixed";
-		regulator-name = "vcc3v3_pcie_clk";
-		enable-active-high;
-		gpio = <&gpio1 RK_PA4 GPIO_ACTIVE_HIGH>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&pcie30_clk_en>;
-		regulator-min-microvolt = <3300000>;
-		regulator-max-microvolt = <3300000>;
-	};
-
-	pcie_clk: pcie-clk-regulator {
-		enable-active-low;
-		gpio = <&gpio4 RK_PB4 GPIO_ACTIVE_HIGH>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&pcie30_clk>;
-		regulator-boot-on;
-		regulator-always-on;
-		compatible = "regulator-fixed";
-		regulator-name = "pcie_clk";
-		regulator-min-microvolt = <3300000>;
-		regulator-max-microvolt = <3300000>;
-	};
-
+	/* TODO(industrial): devkit drove the PCIe clock generator enable/clock
+	 * pins with GPIO1_A4 / GPIO4_B4; EVT PCIe clock-gen control pins TBD
+	 * (module sheet 18 "Generator") - regulators dropped until mapped. */
 
 	sdmmc_pwr: sdmmc-pwr {
 		compatible = "regulator-fixed";
 		regulator-name = "sdmmc_pwr";
 		regulator-min-microvolt = <3300000>;
 		regulator-max-microvolt = <3300000>;
-		enable-active-high;
-		gpios = <&gpio1 RK_PB1 GPIO_ACTIVE_HIGH>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&sdmmc_pwr_en>;
+		/* TODO(industrial): devkit powered the SD slot via GPIO1_B1;
+		 * EVT microSD power-switch pin TBD - always-on for now. */
+		regulator-always-on;
 	};
 
-	sdio_pwrseq: sdio-pwrseq {
-		compatible = "mmc-pwrseq-simple";
-		pinctrl-names = "default";
-		pinctrl-0 = <&wifi_poweren_gpio>;
-
-		/*
-		 * On the module itself this is one of these (depending
-		 * on the actual card populated):
-		 * - SDIO_RESET_L_WL_REG_ON
-		 * - PDN (power down when low)
-		 */
-		post-power-on-delay-ms = <200>;
-		reset-gpios = <&gpio2 RK_PC5 GPIO_ACTIVE_LOW>;
-	};
-
-	wireless_wlan: wireless-wlan {
-		compatible = "wlan-platdata";
-		clocks = <&pcf8563>;
-		clock-names = "ext_clock";
-		wifi_chip_type = "fcs960k";
-		pinctrl-names = "default";
-		pinctrl-0 = <&wifi_host_wake_irq>;
-		WIFI,host_wake_irq = <&gpio0 RK_PB2 GPIO_ACTIVE_HIGH>;
-		status = "okay";
-	};
-
-	wireless_bluetooth: wireless-bluetooth {
-		compatible = "bluetooth-platdata";
-		uart_rts_gpios = <&gpio1 RK_PA2 GPIO_ACTIVE_LOW>;
-		pinctrl-names = "default", "rts_gpio";
-		pinctrl-0 = <&uart6m1_rtsn>;
-		// pinctrl-1 = <&uart6_gpios>;
-		BT,reset_gpio    = <&gpio4 RK_PC4 GPIO_ACTIVE_HIGH>;
-		BT,wake_gpio     = <&gpio4 RK_PC5 GPIO_ACTIVE_HIGH>;
-		BT,wake_host_irq = <&gpio0 RK_PA0 GPIO_ACTIVE_HIGH>;
-		status = "okay";
-	};
-
-
-
+	/* TODO(industrial): devkit had SDIO WiFi/BT (fcs960k) onboard.
+	 * EVT exposes M.2 E-key instead: WiFi = PCIE20_1 or USB (USB2 hub D2),
+	 * BT = UART0 (4-wire with RTS/CTS) + optional I2S0 for BT voice.
+	 * wlan-platdata nodes removed; add module-specific nodes once the
+	 * WiFi module selection is known. */
+	/* EVT fan (carrier sheet 31): PWM on GPIO1_C6 = PWM15_M2 (SODIMM 228),
+	 * tach on GPIO3_C5 (SODIMM 218). */
 	fan0: pwm-fan {
 		compatible = "pwm-fan";
 		#cooling-cells = <2>;
-		pwms = <&pwm2 0 50000 0>;
+		pwms = <&pwm15 0 50000 0>;
 		cooling-levels = <25 45 60 75 100 130 170 210 255>;
 		// cooling-levels = <0 255>;
 
         interrupt-parent = <&gpio3>;
-		interrupts = <RK_PB6 IRQ_TYPE_EDGE_BOTH>;
+		interrupts = <RK_PC5 IRQ_TYPE_EDGE_BOTH>;
 		pulses-per-revolution = <2>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&fan_tach>;
@@ -250,7 +209,8 @@
 	};
 
 	hdmi1_sound: hdmi1-sound {
-		status = "okay";
+		/* EVT carrier has a single HDMI connector (HDMI0). HDMI1 disabled. */
+		status = "disabled";
 		compatible = "rockchip,hdmi";
 		rockchip,mclk-fs = <128>;
 		rockchip,card-name = "rockchip-hdmi1";
@@ -269,82 +229,22 @@
 		rockchip,jack-det;
 	};
 
- 	es8311_sound: es8311-sound {
+	/* EVT: TLV320AIC3104 codec (carrier sheet 25) on I2C2 + I2S2.
+	 * Codec MCLK comes from a dedicated 24.576MHz/50ppm oscillator on the
+	 * carrier (AUD_MCLK, sheet 25) - no SoC mclk line involved. */
+	tlv320_sound: tlv320-sound {
 		status = "okay";
 		compatible = "rockchip,multicodecs-card";
-		rockchip,card-name = "rockchip-es8311";
-		io-channels = <&saradc 3>;
-		io-channel-names = "adc-detect";
-		keyup-threshold-microvolt = <1800000>;
-		poll-interval = <100>;
-		hp-det-gpio = <&gpio1 RK_PC4 GPIO_ACTIVE_HIGH>;
-		hp-con-gpio = <&gpio4 RK_PA4 GPIO_ACTIVE_HIGH>;
-		rockchip,pre-power-on-delay-ms = <30>;
-		rockchip,post-power-down-delay-ms = <40>;
+		rockchip,card-name = "rockchip-tlv320aic3104";
 		rockchip,format = "i2s";
 		rockchip,mclk-fs = <256>;
-		rockchip,cpu = <&i2s0_8ch>;
-		rockchip,codec = <&es8311>;
-        rockchip,audio-routing =
-            /* Playback path - Headphone from differential output */
-            "Headphone", "DIFFERENTIAL OUT",
-            /* Capture path - Analog microphone */
-            "AMIC", "Main Mic",
-            "AMIC", "Headset Mic";
-		pinctrl-names = "default";
-		pinctrl-0 = <&hp_det &hp_con>;
-
+		rockchip,cpu = <&i2s2_2ch>;
+		rockchip,codec = <&tlv320>;
 	};
 
 
-	// /* If hdmirx node is disabled, delete the reserved-memory node here. */
-	reserved-memory {
-		#address-cells = <2>;
-		#size-cells = <2>;
-		ranges;
-
-		/* Reserve 256MB memory for hdmirx-controller@fdee0000 */
-		cma {
-			compatible = "shared-dma-pool";
-			reusable;
-			reg = <0x0 (256 * 0x100000) 0x0 (256 * 0x100000)>;
-			linux,cma-default;
-		};
-	};
-
-	hdmiin-sound {
-		status = "okay";
-		compatible = "rockchip,hdmi";
-		rockchip,mclk-fs = <128>;
-		rockchip,format = "i2s";
-		rockchip,bitclock-master = <&hdmirx_ctrler>;
-		rockchip,frame-master = <&hdmirx_ctrler>;
-		rockchip,card-name = "rockchip,hdmiin";
-		rockchip,cpu = <&i2s7_8ch>;
-		rockchip,codec = <&hdmirx_ctrler 0>;
-		rockchip,jack-det;
-	};
-
-	gpio-leds {
-		compatible = "gpio-leds";
-		pinctrl-names = "default";
-
-		user-led_red {
-			gpios = <&gpio3 RK_PA4 GPIO_ACTIVE_HIGH>;
-			default-state = "off";
-		};
-
-		user-led_green {
-			gpios = <&gpio3 RK_PA6 GPIO_ACTIVE_HIGH>;
-			default-state = "off";
-		};
-
-		user-led_blue {
-			gpios = <&gpio3 RK_PB1 GPIO_ACTIVE_HIGH>;
-			linux,default-trigger = "heartbeat";
-			default-state = "on";
-		};
-	};
+	/* EVT: no HDMI-In (hdmirx) circuitry on the industrial carrier -
+	 * reserved CMA block and hdmiin-sound removed accordingly. */
 };
 
 
@@ -385,25 +285,13 @@
 };
 
 
-&sdio {
-	max-frequency = <100000000>;
-	supports-sdio;
-	bus-width = <4>;
-	disable-wp;
-	cap-sd-highspeed;
-	cap-sdio-irq;
-	keep-power-in-suspend;
-	mmc-pwrseq = <&sdio_pwrseq>;
-	non-removable;
-	num-slots = <1>;
-	pinctrl-names = "default";
-	pinctrl-0 = <&sdiom0_pins>;
-	sd-uhs-sdr104;
-	status = "okay";
-};
+/* EVT: no SDIO WiFi - &sdio removed (M.2 E-key WiFi is PCIe/USB based). */
 
+
+/* EVT: module sheet 17 shows no populated SPI flash (U36 is the eMMC;
+ * the "eMMC/SPI Flash" sheet title is template heritage) - sfc idle. */
 &sfc {
-	status = "okay";
+	status = "disabled";
 	max-freq = <50000000>;
 	#address-cells = <1>;
 	#size-cells = <0>;
@@ -411,6 +299,7 @@
 	pinctrl-0 = <&fspim2_pins>;
 
 	spi_flash: spi-flash@0 {
+		status = "disabled";
 		#address-cells = <1>;
 		#size-cells = <0>;
 		compatible = "jedec,spi-nor";
@@ -418,7 +307,6 @@
 		spi-max-frequency = <50000000>;
 		spi-tx-bus-width = <1>;
 		spi-rx-bus-width = <4>;
-		status = "okay";
 
 		// partitions {
 		// 	compatible = "fixed-partitions";
@@ -434,17 +322,37 @@
 };
 
 
-&spi1{
+/* EVT: CAN-FD controller MCP2518FD on SPI2_M1 (module sheet 18), isolated
+ * transceiver on the carrier (sheet 28). 40MHz crystal (X7), INT# on
+ * GPIO4_B1 (ball AL24, active-low, pulled up on-module by R661). */
+&{/} {
+	can40m: can-40m {
+		compatible = "fixed-clock";
+		clock-frequency = <40000000>;
+		#clock-cells = <0>;
+	};
+};
+
+&spi2 {
 	status = "okay";
 	pinctrl-names = "default";
-	pinctrl-0 = <&spi1m0_pins &spi1m0_cs0>;
+	pinctrl-0 = <&spi2m1_pins &spi2m1_cs0>;
 
-	spidev@0 {
-		compatible = "spidev";
+	canfd0: can@0 {
+		compatible = "microchip,mcp2518fd";
 		reg = <0>;
-		status = "okay";
+		clocks = <&can40m>;
+		interrupt-parent = <&gpio4>;
+		interrupts = <RK_PB1 IRQ_TYPE_LEVEL_LOW>;
+		spi-max-frequency = <20000000>;
 	};
+};
 
+/* EVT mini-PCIe additionally wires SPI0 (M3 pins) to the slot area for the
+ * SX1261 LoRa (sheet 21) - optional, add &spi0 when the radio is brought up. */
+
+&spi1{
+	status = "disabled";
 };
 
 &soc_thermal {
@@ -539,11 +447,15 @@
 
 /************************ uart ************************************/
 
-&uart6 {
+/* EVT debug path: UART2 -> CH343P USB bridge -> 22R series -> Type-C D+/D-
+ * (shares the connector with the OTG port; host side sees it once the ch34x
+ * driver is present). M.2 E-key BT UART next. Netlist join: carrier "UART0_TXD" (local name on
+ * sheet 20) = SODIMM pin 99 = SoC UART7_TXD_M1 - the BT sits on UART7, not
+ * UART0 (UART0 does not reach the SODIMM at all). 4-wire with RTS/CTS. */
+&uart7 {
 	pinctrl-names = "default";
-	pinctrl-0 = <&uart6m1_xfer &uart6m1_ctsn &uart6m1_rtsn>;
+	pinctrl-0 = <&uart7m1_xfer &uart7m1_ctsn &uart7m1_rtsn>;
 	status = "okay";
-
 };
 
 &tsadc {
@@ -567,7 +479,7 @@
 		};
 
 		route_hdmi1: route-hdmi1 {
-			status = "okay";
+			status = "disabled";
 			logo,uboot = "logo.bmp";
 			logo,kernel = "logo_kernel.bmp";
 			logo,mode = "center";
@@ -588,7 +500,10 @@
 &hdmi0 {
 	status = "okay";
 	cec-enable = "true";
-	enable-gpios = <&gpio4 RK_PB1 GPIO_ACTIVE_HIGH>;
+	/* No GPIO-switched HDMI power on the EVT carrier (no HDMI enable net in
+	 * the netlist; sheet 15 has only passives/ESD around the connector).
+	 * devkit's enable-gpios (GPIO4_B1) removed - GPIO4_B1 is the CAN INT
+	 * on EVT and must not be toggled by HDMI. */
 	ddc-i2c-scl-high-time-ns = <9625>;
 	ddc-i2c-scl-low-time-ns = <10000>;
 
@@ -611,11 +526,11 @@
 };
 
 &hdmi1 {
-	status = "okay";
+	/* EVT: single HDMI connector (HDMI0) - HDMI1 disabled. */
+	status = "disabled";
 	pinctrl-names = "default";
 	pinctrl-0 = <&hdmim0_tx1_cec &hdmim0_tx1_hpd &hdmim1_tx1_scl &hdmim1_tx1_sda>;
 	cec-enable = "true";
-	enable-gpios = <&gpio4 RK_PB2 GPIO_ACTIVE_HIGH>;
 	ddc-i2c-scl-high-time-ns = <9625>;
 	ddc-i2c-scl-low-time-ns = <10000>;
 };
@@ -627,7 +542,7 @@
 };
 
 &hdmi1_in_vp1 {
-	status = "okay";
+	status = "disabled";
 };
 
 &hdmi1_in_vp2 {
@@ -646,9 +561,9 @@
 	status = "okay";
 };
 
-/* Should work with at least 128MB cma reserved above. */
+/* EVT: no HDMI-In circuitry on the industrial carrier. */
 &hdmirx_ctrler {
-	status = "okay";
+	status = "disabled";
 
 	/* Effective level used to trigger HPD: 0-low, 1-high */
 	hpd-trigger-level = <1>;
@@ -701,8 +616,9 @@
 /********************** I2S **********************************/
 
 
+/* EVT: codec audio moved to I2S2 (sheet 25). I2S0 unused on EVT. */
 &i2s0_8ch {
-	status = "okay";
+	status = "disabled";
 	rockchip,playback-channels = <2>;
 	rockchip,capture-channels = <2>;
 	#sound-dai-cells = <0>;
@@ -713,17 +629,32 @@
 		     &i2s0_sdo0>;
 };
 
+/* EVT: TLV320AIC3104 data link. Only the M1 pin group exists for I2S2. */
+&i2s2_2ch {
+	status = "okay";
+	rockchip,playback-channels = <2>;
+	rockchip,capture-channels = <2>;
+	#sound-dai-cells = <0>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2s2m1_sclk
+		     &i2s2m1_lrck
+		     &i2s2m1_sdi
+		     &i2s2m1_sdo>;
+};
+
 
 &i2s5_8ch {
 	status = "okay";
 };
 
 &i2s6_8ch {
-	status = "okay";
+	/* EVT: HDMI1 disabled. */
+	status = "disabled";
 };
 
 &i2s7_8ch {
-	status = "okay";
+	/* EVT: HDMI-In removed. */
+	status = "disabled";
 };
 
 
@@ -744,8 +675,8 @@
 &usbdp_phy0 {
     orientation-switch;
     svid = <0xff01>;
-    sbu1-dc-gpios = <&gpio4 RK_PA6 GPIO_ACTIVE_HIGH>;
-    sbu2-dc-gpios = <&gpio4 RK_PA7 GPIO_ACTIVE_HIGH>;
+    /* devkit's sbu1/2-dc-gpios removed: the EVT carrier has no SBU nets
+     * (netlist search empty) - DP AUX routes via TYPEC0_AUX directly. */
     status = "okay";
 
     port {
@@ -895,44 +826,30 @@
     status = "okay";
 };
 
-/* phy1 - right ethernet port PCIE20_1_TXP, marked ETH1 on the enclosure */
+/* EVT: PCIE20_1 -> M.2 KEY-E WiFi/BT socket (carrier sheet 20).
+ * WiFi module runs over this lane or USB (USB2 hub D2); BT over UART0.
+ * TODO(industrial): PERST/CLKREQ/WAKE GPIO mapping from schematic. */
 &pcie2x1l0 {
-	reset-gpios = <&gpio4 RK_PA5 GPIO_ACTIVE_HIGH>;
-	vpcie3v3-supply = <&vcc5v0_usb_eth>;
-	status = "okay";
-
-	pcie@0,0 {
-		reg = <0x200000 0 0 0 0>;
-		#address-cells = <3>;
-		#size-cells = <2>;
-		ranges;
-		device_type = "pci";
-		bus-range = <0x21 0x2f>;
-
-		rtl_eth1: ethernet@0,0 {
-			compatible = "pci10ec,8125";
-			reg = <0x210000 0 0 0 0>;
-			local-mac-address = [00 00 00 00 00 00];
-			/* r8125 Ethernet LED configuration:
-			 * LED0 (yellow): blink on traffic at all link speeds
-			 * LED3 (green): solid on at all link speeds
-			 */
-			realtek,led-data = <0x18 0x022B 0x96 0x002B>;
-		};
-	};
-};
-
-/* phy2 - M.KEY socket  PCIE20_2_TXP */
-&pcie2x1l1 {
-	reset-gpios = <&gpio4 RK_PA2 GPIO_ACTIVE_HIGH>;
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
 };
 
-/* phy0 - left ethernet port PCIE20_0_TXP, marked ETH0 on the enclosure */
+/* EVT: PCIE20_2 -> M.2 KEY-M slot, PCIe2.0 wiring (carrier sheet 18).
+ * Slot PERST# (J8 pin 50, via R241) shares the PCIE30X1_1_PERSTN_M1 net
+ * (GPIO4_A2) with the RTL8111H reset - one GPIO, two consumers. */
+&pcie2x1l1 {
+	reset-gpios = <&gpio4 RK_PA2 GPIO_ACTIVE_LOW>;
+	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
+	status = "okay";
+};
+
+/* EVT: PCIE20_0 -> RTL8111H PCIe GbE, RJ45#2 with PoE (carrier sheets 22/23).
+ * PERST proven by netlist join: carrier "ETH_RST" = SODIMM pin 223 = SoC
+ * PCIE30X1_1_PERSTN_M1 = GPIO4_A2 (ball AM29), reused as the NIC reset.
+ * r8169 binds via PCI ID out of the box. */
 &pcie2x1l2 {
-	reset-gpios = <&gpio3 RK_PD0 GPIO_ACTIVE_HIGH>;
-	vpcie3v3-supply = <&vcc5v0_usb_eth>;
+	reset-gpios = <&gpio4 RK_PA2 GPIO_ACTIVE_LOW>;
+	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
 
 	pcie@0,0 {
@@ -943,28 +860,29 @@
 		device_type = "pci";
 		bus-range = <0x41 0x4f>;
 
-		rtl_eth0: ethernet@0,0 {
-			compatible = "pci10ec,8125";
+		rtl8111_eth: ethernet@0,0 {
+			compatible = "pci10ec,8168";
 			reg = <0x410000 0 0 0 0>;
 			local-mac-address = [00 00 00 00 00 00];
-			/* r8125 Ethernet LED configuration:
-			 * LED0 (yellow): blink on traffic at all link speeds
-			 * LED3 (green): solid on at all link speeds
-			 */
-			realtek,led-data = <0x18 0x022B 0x96 0x002B>;
 		};
 	};
 };
 
 
 
+/* EVT: M.2 KEY-M (PCIe3.0) slot wired to PCIE30 PORT0 as x2 (carrier sheet 19,
+ * PCIE30X4_PERSTN_M1). Aggregation mode still trains an x2 device fine.
+ * TODO(industrial): PERST GPIO from schematic; consider PHY_MODE_PCIE_NANBNB
+ * to also expose PORT1 x2 (nets PCIE0_TXx_M2) once its route is confirmed. */
 &pcie30phy {
     rockchip,pcie30-phymode = <PHY_MODE_PCIE_AGGREGATION>;
     status = "okay";
 };
 
 &pcie3x4 {
-	reset-gpios = <&gpio4 RK_PB6 GPIO_ACTIVE_HIGH>;
+	/* M.2 NVMe slot PERST# (J9 pin 50, via R253) = PCIE30X4_PERSTN_M1
+	 * = GPIO4_B6 (ball AJ27). */
+	reset-gpios = <&gpio4 RK_PB6 GPIO_ACTIVE_LOW>;
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
 };
@@ -972,10 +890,11 @@
 
 
 /************************PWM******************************/
-&pwm2 {
+/* EVT: fan PWM on PWM15 mux group M2 (GPIO1_C6, SODIMM 228). */
+&pwm15 {
     status = "okay";
     pinctrl-names = "active";
-    pinctrl-0 = <&pwm2m2_pins>;
+    pinctrl-0 = <&pwm15m2_pins>;
 };
 
 
@@ -1018,55 +937,48 @@
 			regulator-off-in-suspend;
 		};
 	};
-};
-
-&i2c1 {
-	status = "okay";
-	pinctrl-names = "default";
-	pinctrl-0 = <&i2c1m2_xfer>;
-
-	vdd_npu_s0: vdd_npu_mem_s0: rk8602@42 {
-		compatible = "rockchip,rk8602";
-		reg = <0x42>;
-		vin-supply = <&vcc5v0_sys>;
-		regulator-compatible = "rk860x-reg";
-		regulator-name = "vdd_npu_s0";
-		regulator-min-microvolt = <550000>;
-		regulator-max-microvolt = <950000>;
-		regulator-ramp-delay = <2300>;
-		rockchip,suspend-voltage-selector = <1>;
-		regulator-boot-on;
-		regulator-always-on;
-		regulator-state-mem {
-			regulator-off-in-suspend;
-		};
-	};
-};
-
-&i2c4{
-	status = "okay";
-	pinctrl-names = "default";
-	pinctrl-0 = <&i2c4m1_xfer>;
-	eeprom:	at24c256@57 {
+	/* EVT: PCA9535 IO-expander (carrier sheet 30), address straps = 0x21.
+	 * Port map from the exported netlist (authoritative):
+	 *   P00-P02 = USER_LED_R/G/B, P03 = VCC3V3_SD_EN (board pull must keep
+	 *   SD powered before Linux probes the expander), P04 = 5V_ISO_OUT_CAN_EN,
+	 *   P05 = CAN_120R_EN, P06/P07 = RS485_1/2_120R_EN, P10 = CH344L_RST,
+	 *   P11 = USB_HUB_Reset (USB5744), P12/P13 = DI_1/2, P14/P15 = DO_1/2,
+	 *   P16 = NC, P17 = ACT_LED. */
+	pca9535: pca9535@21 {
+		compatible = "nxp,pca9535";
+		reg = <0x21>;
+		interrupt-parent = <&gpio1>;
+		interrupts = <RK_PD5 IRQ_TYPE_EDGE_FALLING>;	/* I2C0_INT, SODIMM 112 */
+		gpio-line-names =
+			"USER_LED_R", "USER_LED_G", "USER_LED_B",	/* P00-P02 */
+			"VCC3V3_SD_EN", "5V_ISO_OUT_CAN_EN",		/* P03 P04 */
+			"CAN_120R_EN", "RS485_1_120R_EN", "RS485_2_120R_EN",	/* P05-P07 */
+			"CH344L_RST", "USB_HUB_Reset",			/* P10 P11 */
+			"DI_1", "DI_2", "DO_1", "DO_2",			/* P12-P15 */
+			"", "ACT_LED";					/* P16 P17 */
 		status = "okay";
-		compatible = "atmel,24c256";
-		reg = <0x57>;
-		pagesize = <16>;
 	};
 
-};
-
-&i2c6 {
-	status = "okay";
+	/* EVT carrier RTC (U81, sheet 31): on I2C0, INT feeds SYS_RESET via R495
+	 * (scheduled wake/reset feature) - no SoC interrupt line, timer-only. */
+	rtc_carrier: pcf8563-carrier@51 {
+		compatible = "nxp,pcf8563";
+		reg = <0x51>;
+		status = "okay";
+	};
 
 	usbc0: fusb302@22 {
         compatible = "fcs,fusb302";
         reg = <0x22>;
-        interrupt-parent = <&gpio0>;
-        interrupts = <RK_PD3 IRQ_TYPE_LEVEL_LOW>;
+		interrupt-parent = <&gpio3>;
+		interrupts = <RK_PB1 IRQ_TYPE_LEVEL_LOW>;	/* CC_INT_L, SODIMM 87 */
         pinctrl-names = "default";
         pinctrl-0 = <&usbc0_int>;
         vbus-supply = <&vcc5v0_typec>;
+	/* EVT Type-C CC controller is an AW35615 - register-compatible with
+	 * FUSB302, driven by the fusb302 driver (same approach as the
+	 * rk3576 module devkit, same chip, same fcs,fusb302 binding @0x22).
+	 * On I2C0 (3V3 domain), INT# = CC_INT_L = GPIO3_B1. */
         status = "okay";
 
 		ports {
@@ -1125,10 +1037,70 @@
             };
         };
 	};
+};
+
+&i2c1 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c1m2_xfer>;
+
+	vdd_npu_s0: vdd_npu_mem_s0: rk8602@42 {
+		compatible = "rockchip,rk8602";
+		reg = <0x42>;
+		vin-supply = <&vcc5v0_sys>;
+		regulator-compatible = "rk860x-reg";
+		regulator-name = "vdd_npu_s0";
+		regulator-min-microvolt = <550000>;
+		regulator-max-microvolt = <950000>;
+		regulator-ramp-delay = <2300>;
+		rockchip,suspend-voltage-selector = <1>;
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-state-mem {
+			regulator-off-in-suspend;
+		};
+	};
+};
+
+/* EVT I2C2 (1.8V domain, SODIMM): TLV320AIC3104 codec (sheet 25), M.2 KEY-E
+ * I2C and M.2 (PCIe30) slot I2C. Pin group M4 per module net names
+ * (I2C2_SCL_M4) - verify on first board. */
+&i2c2 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c2m4_xfer>;
+
+	tlv320: tlv320aic3104@1b {
+		compatible = "ti,tlv320aic3104";
+		reg = <0x1b>;	/* A0 strap high - marked "I2C address : 0x1B" on sheet 25 */
+		#sound-dai-cells = <0>;
+		status = "okay";
+	};
+};
+
+/* EVT board-info EEPROM: FT24C32A on the SoM (module sheet 18), I2C6_M0 bus
+ * via series resistors R11(SCL)/R14(SDA), WP pulled by R4/R597. */
+&i2c6 {
+	status = "okay";
+
+	eeprom: eeprom@57 {
+		status = "okay";
+		compatible = "atmel,24c32";
+		reg = <0x57>;
+		pagesize = <32>;
+	};
+};
+
+&i2c6 {
+	status = "okay";
+
 
 	pcf8563: pcf8563@51 {
         compatible = "nxp,pcf8563";
 		reg = <0x51>;
+		/* SoM RTC (module sheet 18): X5 32.768kHz crystal, CLK_32K_OUT feeds
+		 * the SoC 32k input, SCL/SDA on I2C6_M0 via R11/R14 (same module
+		 * design as the devkit - devkit wiring kept). INT = ball L30. */
 		status = "okay";
 		interrupt-parent = <&gpio0>;
 		interrupts = <RK_PB0 IRQ_TYPE_EDGE_FALLING>;
@@ -1143,26 +1115,9 @@
 
 
 
+/* EVT: ES8311 removed - codec is TLV320AIC3104 on I2C2 (see above). */
 &i2c7 {
-	status = "okay";
-
-    es8311: es8311@18 {
-		status = "okay";
-		compatible = "everest,es8311";
-		reg = <0x18>;
-		#sound-dai-cells = <0>;
-		adc-pga-gain = <6>;     /* 18dB */
-		adc-volume = <0xbf>;    /* 0dB */
-		dac-volume = <0xbf>;    /* 0dB */
-		aec-mode = "adc left, adc right";
-		clocks = <&mclkout_i2s0>;
-		clock-names = "mclk";
-		assigned-clocks = <&mclkout_i2s0>;
-		assigned-clock-rates = <12288000>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&i2s0_mclk>;
-	};
-
+	status = "disabled";
 };
 
 &rkcif {
@@ -1435,42 +1390,22 @@
 &pinctrl {
     fan {
 		fan_tach: fan-tach {
-			rockchip,pins = <3 RK_PB6 RK_FUNC_GPIO &pcfg_pull_up>;
+			rockchip,pins = <3 RK_PC5 RK_FUNC_GPIO &pcfg_pull_up>;
 		};
 	};
 
-	usb {
+	/* devkit usb-power pins (vcc5v0_usb_eth_en / usb_sys_en) removed:
+	 * TODO(industrial) EVT hub/VBUS enable pins from schematic. */
 
-		vcc5v0_usb_eth_en: vcc5v0-usb-eth-en {
-			rockchip,pins = <3 RK_PB3 RK_FUNC_GPIO &pcfg_pull_none>;
-		};
-
-		usb_sys_en: usb-sys-en {
-			rockchip,pins = <3 RK_PC3 RK_FUNC_GPIO &pcfg_pull_none>;
-		};
-
-	};
-
-	pcie30_ssd {
-
-		pcie30_clk_en: pcie30-clk-en {
-			u-boot,dm-pre-reloc;
-			rockchip,pins = <1 RK_PA4 RK_FUNC_GPIO &pcfg_pull_none>;
-		};
-
-		pcie30_clk: pcie30-clk {
-			u-boot,dm-pre-reloc;
-			rockchip,pins = <4 RK_PB4 RK_FUNC_GPIO &pcfg_pull_none>;
-		};
-	};
+	/* devkit pcie clock-gen pins removed: TODO(industrial) EVT mapping. */
 
 	usb-typec {
 		usbc0_int: usbc0-int {
-			rockchip,pins = <0 RK_PD3 RK_FUNC_GPIO &pcfg_pull_up>;
+			rockchip,pins = <3 RK_PB1 RK_FUNC_GPIO &pcfg_pull_up>;
 		};
 
 		typec5v_pwren: typec5v-pwren {
-			rockchip,pins = <1 RK_PB2 RK_FUNC_GPIO &pcfg_pull_none>;
+			rockchip,pins = <3 RK_PA7 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
 
@@ -1480,14 +1415,7 @@
 		};
 	};
 
-	headphone {
-		hp_det: hp-det {
-			rockchip,pins = <1 RK_PC4 RK_FUNC_GPIO &pcfg_pull_up>;
-		};
-		hp_con: hp-con {
-			rockchip,pins = <4 RK_PA4 RK_FUNC_GPIO &pcfg_pull_up>;
-		};
-	};
+	/* devkit headphone-detect pins removed: EVT codec has no hp-det GPIOs. */
 
 	hdmirx {
 		hdmirx_det: hdmirx-det {
@@ -1495,134 +1423,12 @@
 		};
 	};
 
-	sdmmc{
-		sdmmc_pwr_en: sdmmc-pwr-en {
-			rockchip,pins = <1 RK_PB1 RK_FUNC_GPIO &pcfg_pull_none>;
-		};
-	};
+	/* devkit SD power-enable pin removed: TODO(industrial) EVT mapping. */
 
-	wifi {
-		wifi_host_wake_irq: wifi-host-wake-irq {
-			rockchip,pins = <0 RK_PB2 RK_FUNC_GPIO &pcfg_pull_down>;
-		};
-
-		wifi_poweren_gpio: wifi-poweren-gpio {
-			rockchip,pins = <2 RK_PC5 RK_FUNC_GPIO &pcfg_pull_none>;
-		};
-	};
+	/* devkit SDIO WiFi pins removed (EVT WiFi is M.2 E-key). */
 };
 
-&gpio0 {
-	gpio-line-names =
-		/* GPIO0_A0-A3 */
-		"", "", "", "",
-		/* GPIO0_A4-A7 */
-		"", "", "", "",
 
-		/* GPIO0_B0-B3 */
-		"", "", "", "",
-		/* GPIO0_B4-B7 */
-		"", "PIN_8", "PIN_10", "",
 
-		/* GPIO0_C0-C3 */
-		"", "", "", "",
-		/* GPIO0_C4-C7 */
-		"", "", "", "",
 
-		/* GPIO0_D0-D3 */
-		"", "", "", "",
-		/* GPIO0_D4-D7 */
-		"", "", "", "";
-};
 
-&gpio1 {
-	gpio-line-names =
-		/* GPIO1_A0-A3 */
-		"", "", "", "",
-		/* GPIO1_A4-A7 */
-		"", "", "", "",
-
-		/* GPIO1_B0-B3 */
-		"", "PIN_21", "PIN_19", "PIN_23",
-		/* GPIO1_B4-B7 */
-		"PIN_24", "PIN_26", "", "PIN_31",
-
-		/* GPIO1_C0-C3 */
-		"", "", "", "",
-		/* GPIO1_C4-C7 */
-		"", "", "", "",
-
-		/* GPIO1_D0-D3 */
-		"", "", "", "",
-		/* GPIO1_D4-D7 */
-		"", "", "", "PIN_29";
-};
-
-&gpio2 {
-	gpio-line-names =
-		/* GPIO2_A0-A3 */
-		"", "", "", "",
-		/* GPIO2_A4-A7 */
-		"", "", "", "",
-
-		/* GPIO2_B0-B3 */
-		"", "", "", "",
-		/* GPIO2_B4-B7 */
-		"", "", "", "",
-
-		/* GPIO2_C0-C3 */
-		"", "", "", "",
-		/* GPIO2_C4-C7 */
-		"", "", "", "",
-
-		/* GPIO2_D0-D3 */
-		"", "", "", "",
-		/* GPIO2_D4-D7 */
-		"", "", "", "";
-};
-
-&gpio3 {
-	gpio-line-names =
-		/* GPIO3_A0-A3 */
-		"", "", "", "",
-		/* GPIO3_A4-A7 */
-		"PIN_16", "", "", "PIN_33",
-
-		/* GPIO3_B0-B3 */
-		"", "PIN_36", "PIN_38", "PIN_40",
-		/* GPIO3_B4-B7 */
-		"", "PIN_12", "PIN_35", "PIN_13",
-
-		/* GPIO3_C0-C3 */
-		"PIN_15", "PIN_11", "PIN_32", "PIN_7",
-		/* GPIO3_C4-C7 */
-		"", "", "", "",
-
-		/* GPIO3_D0-D3 */
-		"", "", "", "",
-		/* GPIO3_D4-D7 */
-		"", "", "", "";
-};
-
-&gpio4 {
-	gpio-line-names =
-		/* GPIO4_A0-A3 */
-		"", "", "", "",
-		/* GPIO4_A4-A7 */
-		"", "", "", "",
-
-		/* GPIO4_B0-B3 */
-		"", "", "PIN_5", "PIN_3",
-		/* GPIO4_B4-B7 */
-		"", "", "", "",
-
-		/* GPIO4_C0-C3 */
-		"", "", "", "",
-		/* GPIO4_C4-C7 */
-		"PIN_18", "PIN_28", "PIN_27", "",
-
-		/* GPIO4_D0-D3 */
-		"", "", "", "",
-		/* GPIO4_D4-D7 */
-		"", "", "", "";
-};
