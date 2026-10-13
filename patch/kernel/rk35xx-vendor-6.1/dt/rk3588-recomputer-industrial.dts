@@ -35,9 +35,14 @@
  *   GPIO1_C6 (228) FAN_PWM  = PWM15_M2
  *   GPIO3_C5 (218) FAN_TACH (fan tachometer input)
  *   GPIO3_D0 (230) BUZZER   (plain GPIO, no hardware PWM on this pin)
- *   GPIO1_D2 (106) WATCHDOG_EN (SGM706 feed enable; pin = SPI1_CLK_M2)
- *   GPIO1_D1 (108) RST_WDI (watchdog WDI; pin = SPI1_MISO_M2)  [MOSI/MISO order TBD]
- *   GPIO1_D0 (104) CODEC_RST (TLV320 reset; pin = SPI1_MOSI_M2) [MOSI/MISO order TBD]
+ *   GPIO1_D2 (106) WATCHDOG_EN (kept; feed line WDI was REMOVED in V0.1_BOM)
+ *   GPIO1_D1 (108) VCC5V_SYS_EN (was watchdog RST_WDI before V0.1_BOM)
+ *   GPIO1_D0 (104) HP_DET_L headset detect (was CODEC_RST before V0.1_BOM)
+ *   GPIO3_A2 (130) M2E_WIFI_DISABLE_N (new in V0.1_BOM)
+ *   GPIO1_C4 (206) M2E_BT_DISABLE_N   (new in V0.1_BOM)
+ *   GPIO3_B0 (216) M2B_PCIe_Reset (new in V0.1_BOM, mini-PCIE area)
+ *   SUSCLK_32KHZ (210) = 32.768k from the SoM PCF8563 CLK_OUT (hardware
+ *               driven, buffered by U22 to all M.2 slots - no SoC config)
  *   GPIO1_D5 (112) I2C0_INT (PCA9535 interrupt; pin = SPI1_CS1_M2)
  *   GPIO4_B1 (ball AL24, module) CAN INT# from MCP2518FD (active low)
  *   GPIO4_A2 (ball AM29, SODIMM 223) PCIE30X1_1_PERSTN_M1, reused by the
@@ -50,7 +55,8 @@
  * confirmed against this PHY's datasheet.
  * RTCs: SoM PCF8563 on I2C6_M0 @0x51 (32K source, INT=ball L30);
  * carrier PCF8563 on I2C0 @0x51 (INT -> SYS_RESET, scheduled reset).
- * Only watchdog/buzzer stay userspace-GPIO.
+ * V0.1_BOM: watchdog WDI line removed (only EN remains); debug CH343
+ * now has its own dedicated Type-C connector J20 (no longer shared with OTG).
  * CH344L quad USB-UART (no DT node; driver question): UART1->RS485_1,
  * UART2->RS485_2 (both isolated TPT7487 + B0505S, DTR doubles as DE),
  * UART3->RS232_1 (SP3232), UART4 spare.
@@ -229,17 +235,23 @@
 		rockchip,jack-det;
 	};
 
-	/* EVT: TLV320AIC3104 codec (carrier sheet 25) on I2C2 + I2S2.
-	 * Codec MCLK comes from a dedicated 24.576MHz/50ppm oscillator on the
-	 * carrier (AUD_MCLK, sheet 25) - no SoC mclk line involved. */
-	tlv320_sound: tlv320-sound {
+	/* V0.1_BOM: codec is back to ES8311 (U75; the interim TLV320AIC3104
+	 * was dropped). Same buses as before: control on I2C2, data on I2S2,
+	 * MCLK from the dedicated 24.576MHz oscillator X6 - so no SoC mclkout.
+	 * 4-pole headset jack J15: HP detect via SODIMM 104 = GPIO1_D0
+	 * (active-low per net name HP_DET_L), mic on INP_PHONE_MIC.
+	 * HP_CTL_H (headphone control) sits on PCA9535 P13. */
+	es8311_sound: es8311-sound {
 		status = "okay";
 		compatible = "rockchip,multicodecs-card";
-		rockchip,card-name = "rockchip-tlv320aic3104";
+		rockchip,card-name = "rockchip-es8311";
 		rockchip,format = "i2s";
 		rockchip,mclk-fs = <256>;
 		rockchip,cpu = <&i2s2_2ch>;
-		rockchip,codec = <&tlv320>;
+		rockchip,codec = <&es8311>;
+		hp-det-gpio = <&gpio1 RK_PD0 GPIO_ACTIVE_LOW>;	/* TODO: verify polarity on board */
+		pinctrl-names = "default";
+		pinctrl-0 = <&hp_det>;
 	};
 
 
@@ -828,7 +840,7 @@
 
 /* EVT: PCIE20_1 -> M.2 KEY-E WiFi/BT socket (carrier sheet 20).
  * WiFi module runs over this lane or USB (USB2 hub D2); BT over UART0.
- * TODO(industrial): PERST/CLKREQ/WAKE GPIO mapping from schematic. */
+ * PERST = GPIO1_B4 (PCIE30X1_0_PERSTN_M2); CLKREQ/WAKE unconnected on EVT. */
 &pcie2x1l0 {
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
@@ -872,8 +884,7 @@
 
 /* EVT: M.2 KEY-M (PCIe3.0) slot wired to PCIE30 PORT0 as x2 (carrier sheet 19,
  * PCIE30X4_PERSTN_M1). Aggregation mode still trains an x2 device fine.
- * TODO(industrial): PERST GPIO from schematic; consider PHY_MODE_PCIE_NANBNB
- * to also expose PORT1 x2 (nets PCIE0_TXx_M2) once its route is confirmed. */
+ * (PORT1 x2 nets PCIE0_TXx_M2 also reach this slot: it is a full x4 socket.) */
 &pcie30phy {
     rockchip,pcie30-phymode = <PHY_MODE_PCIE_AGGREGATION>;
     status = "okay";
@@ -949,12 +960,15 @@
 		reg = <0x21>;
 		interrupt-parent = <&gpio1>;
 		interrupts = <RK_PD5 IRQ_TYPE_EDGE_FALLING>;	/* I2C0_INT, SODIMM 112 */
+		/* V0.1_BOM: DI/DO industrial IOs were dropped -
+		 * P12 now enables the RS485 isolation supply, P13 drives the
+		 * headset HP_CTL_H control, P14/P15 left NC (test points). */
 		gpio-line-names =
 			"USER_LED_R", "USER_LED_G", "USER_LED_B",	/* P00-P02 */
 			"VCC3V3_SD_EN", "5V_ISO_OUT_CAN_EN",		/* P03 P04 */
 			"CAN_120R_EN", "RS485_1_120R_EN", "RS485_2_120R_EN",	/* P05-P07 */
 			"CH344L_RST", "USB_HUB_Reset",			/* P10 P11 */
-			"DI_1", "DI_2", "DO_1", "DO_2",			/* P12-P15 */
+			"5V_ISO_OUT_EN", "HP_CTL_H", "", "",		/* P12-P15 */
 			"", "ACT_LED";					/* P16 P17 */
 		status = "okay";
 	};
@@ -1070,10 +1084,11 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c2m4_xfer>;
 
-	tlv320: tlv320aic3104@1b {
-		compatible = "ti,tlv320aic3104";
-		reg = <0x1b>;	/* A0 strap high - marked "I2C address : 0x1B" on sheet 25 */
+	es8311: es8311@18 {
+		compatible = "everest,es8311";
+		reg = <0x18>;
 		#sound-dai-cells = <0>;
+		/* MCLK fed by carrier oscillator X6 (24.576MHz) - no clocks refs. */
 		status = "okay";
 	};
 };
@@ -1415,7 +1430,12 @@
 		};
 	};
 
-	/* devkit headphone-detect pins removed: EVT codec has no hp-det GPIOs. */
+	headphone {
+		hp_det: hp-det {
+			rockchip,pins = <1 RK_PD0 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
+
 
 	hdmirx {
 		hdmirx_det: hdmirx-det {
@@ -1432,3 +1452,43 @@
 
 
 
+
+/* Control-pin names from the EVT schematic GPIO map (see header comment).
+ * Informational only - pins consumed by drivers (resets, interrupts) keep
+ * their consumers; gpioinfo shows both. */
+&gpio1 {
+	gpio-line-names =
+		/* GPIO1_A0-A7 */
+		"", "", "", "", "", "", "", "",
+		/* GPIO1_B0-B7 */
+		"", "", "", "", "M2E_PERST", "", "", "",
+		/* GPIO1_C0-C7 */
+		"", "", "", "", "M2E_BT_DISABLE_N", "", "", "",
+		/* GPIO1_D0-D7 */
+		"HP_DET_L", "VCC5V_SYS_EN", "WATCHDOG_EN", "", "", "I2C0_INT", "", "";
+};
+
+&gpio3 {
+	gpio-line-names =
+		/* GPIO3_A0-A7 */
+		"M2E_BT_WAKE", "M2M_ALERT", "M2E_WIFI_DISABLE_N",
+		"HDMI1_TX_ON_H", "VCC3V3_SYS_EN", "", "", "TYPEC5V_PWREN",
+		/* GPIO3_B0-B7 */
+		"M2B_PCIe_Reset", "TYPEC_CC_INT", "", "", "", "", "", "",
+		/* GPIO3_C0-C7 */
+		"", "", "", "", "", "FAN_TACH", "", "",
+		/* GPIO3_D0-D7 */
+		"BUZZER", "", "", "", "", "", "", "";
+};
+
+&gpio4 {
+	gpio-line-names =
+		/* GPIO4_A0-A7 */
+		"", "", "ETH_RST", "", "", "", "", "",
+		/* GPIO4_B0-B7 */
+		"", "CAN_INT", "", "", "", "", "M2_NVMe_PERST", "",
+		/* GPIO4_C0-C7 */
+		"", "", "", "", "", "", "", "",
+		/* GPIO4_D0-D7 */
+		"", "", "", "", "", "", "", "";
+};
