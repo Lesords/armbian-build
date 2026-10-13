@@ -50,9 +50,8 @@
  *   POWER_EN_L (SODIMM 237) carrier power-hold into the SoM, active low
  *   CH344L is clocked by its own 8MHz crystal (X7, XI/XO) - no SoC clock.
  *   SPI0_M3 group (91/93/97) SX1261 LoRa on the mini-PCIe area (GPIO06-11)
- * Module GbE: U52 PHY (MAE0621A-Q3I) on RGMII to GMAC0 (MDC/MDIO + TXD0-3) -
- * TODO(industrial): enable &gmac0 once the vendor GMAC node + phy-mode are
- * confirmed against this PHY's datasheet.
+ * Module GbE: U52 PHY (MAE0621A-Q3I) on RGMII to GMAC0 - enabled below
+ * (MDIO 0x1, rgmii, delays from strap decode; tune tx/rx_delay on board).
  * RTCs: SoM PCF8563 on I2C6_M0 @0x51 (32K source, INT=ball L30);
  * carrier PCF8563 on I2C0 @0x51 (INT -> SYS_RESET, scheduled reset).
  * V0.1_BOM: watchdog WDI line removed (only EN remains); debug CH343
@@ -69,10 +68,10 @@
 	/delete-node/ chosen;
 
 	aliases {
-		/* EVT: RJ45#2 = RTL8111H on PCIE20_0 (r8169). RJ45#1 is the native GMAC
-		 * PHY on the SoM (module sheet 19) - TODO(industrial): enable &gmac and
-		 * add its alias once the module PHY part/pins are confirmed. */
+		/* RJ45#2 = RTL8111H on PCIE20_0 (r8169); RJ45#1 = native GMAC0 +
+		 * MAE0621A PHY on the SoM (module sheet 19), RGMII, MDIO addr 0x1. */
 		ethernet0 = &rtl8111_eth;
+		ethernet1 = &gmac0;
 	};
 
 	vcc12v0_sys: vcc12v-dcin {
@@ -300,8 +299,10 @@
 /* EVT: no SDIO WiFi - &sdio removed (M.2 E-key WiFi is PCIe/USB based). */
 
 
-/* EVT: module sheet 17 shows no populated SPI flash (U36 is the eMMC;
- * the "eMMC/SPI Flash" sheet title is template heritage) - sfc idle. */
+/* SoM SPI NOR: U54 = MX25U12832FZNI02 (16MB QSPI), FSPI M2 group via
+ * series resistors - marked DNP on current module builds. Keep the node
+ * fully configured but disabled while unpopulated; flip both this and the
+ * U-Boot &sfc node to "okay" once U54 is stuffed (enables SPI boot). */
 &sfc {
 	status = "disabled";
 	max-freq = <50000000>;
@@ -899,6 +900,41 @@
 };
 
 
+
+/************************GMAC0(原生网口)************************/
+/* SoM PHY = MAE0621A-Q3I (module sheet 19), RGMII to GMAC0.
+ * Straps decoded from the module netlist (series-R + pull):
+ *   PHYAD0=1 PHYAD1=0 PHYAD2=0  -> MDIO address 0x1
+ *   TXDLY=0  RXDLY=0            -> PHY adds no delays, MAC side must
+ *                                  (phy-mode "rgmii" + tx/rx_delay below).
+ * Generic C22 PHY binding - no vendor driver needed for basic link.
+ * TODO(industrial): tx/rx_delay are initial values, tune on board if
+ * the link is unstable; PHY_CLKOUT125 wiring suggests clock_in_out
+ * "output" (SoC sources refclk, same as armsom-aim7-io). */
+&gmac0 {
+	status = "okay";
+	phy-mode = "rgmii";
+	clock_in_out = "output";
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&gmac0_miim
+		     &gmac0_tx_bus2
+		     &gmac0_rx_bus2
+		     &gmac0_rgmii_clk
+		     &gmac0_rgmii_bus>;
+
+	tx_delay = <0x43>;
+	rx_delay = <0x28>;
+
+	phy-handle = <&rgmii_phy>;
+};
+
+&mdio0 {
+	rgmii_phy: phy@1 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <0x1>;
+	};
+};
 
 /************************PWM******************************/
 /* EVT: fan PWM on PWM15 mux group M2 (GPIO1_C6, SODIMM 228). */

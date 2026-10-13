@@ -297,6 +297,18 @@
 	status = "okay";
 };
 
+/* SoM SPI NOR U54 (MX25U12832, 16MB) on FSPI M2 - DNP on current builds.
+ * Disabled while unpopulated so the SPL boot order (sdmmc, spi_nor, sdhci)
+ * skips the dead SPI probe; flip to "okay" together with the kernel &sfc
+ * node once U54 is stuffed. */
+&sfc {
+	u-boot,dm-pre-reloc;
+	u-boot,dm-spl;
+	pinctrl-names = "default";
+	pinctrl-0 = <&fspim2_pins>;
+	status = "disabled";
+};
+
 &sdmmc {
 	u-boot,dm-pre-reloc;
 	status = "okay";
