@@ -142,6 +142,19 @@
 	u-boot,dm-pre-reloc;
 };
 
+/* EVT 载板 I2C 总线(网名 I2C0_xxx_3V3 实为 SoC I2C4_M3):
+ * 载板 EEPROM / PCA9535 / AW35615 全挂此总线。
+ * 之前没配导致 boot.scr "Failure changing bus number (-19)"
+ * → EEPROM 板码探测永远失败 → 每次都走 default DTB。 */
+&i2c4 {
+	status = "okay";
+	u-boot,dm-pre-reloc;
+	u-boot,dm-spl;
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c4m3_xfer>;
+	clock-frequency = <100000>;
+};
+
 
 &combphy0_ps {
 	u-boot,dm-pre-reloc;
