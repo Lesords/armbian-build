@@ -1134,17 +1134,12 @@
 &i2c6 {
 	status = "okay";
 
-	eeprom: eeprom@57 {
+	eeprom: eeprom@50 {
 		status = "okay";
 		compatible = "atmel,24c32";
-		reg = <0x57>;
+		reg = <0x50>;
 		pagesize = <32>;
 	};
-};
-
-&i2c6 {
-	status = "okay";
-
 
 	pcf8563: pcf8563@51 {
         compatible = "nxp,pcf8563";
