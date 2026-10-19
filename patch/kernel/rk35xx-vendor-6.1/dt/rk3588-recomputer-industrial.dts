@@ -833,32 +833,24 @@
     status = "okay";
 };
 
-/* EVT: PCIE20_1 -> M.2 KEY-E WiFi/BT socket (carrier sheet 20).
- * WiFi module runs over this lane or USB (USB2 hub D2); BT over UART0.
- * PERST = GPIO1_B4 (PCIE30X1_0_PERSTN_M2); CLKREQ/WAKE unconnected on EVT. */
+/* M.2 KEY-E WiFi/BT socket. No reset-gpios (owner is GPIO4_A2, see
+ * ai-notes rk3588-industrial for pad<->controller mapping). */
 &pcie2x1l0 {
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
 };
 
-/* EVT: PCIE20_2 -> M.2 KEY-M slot, PCIe2.0 wiring (carrier sheet 18).
- * Slot PERST# (J8 pin 50, via R241) shares the PCIE30X1_1_PERSTN_M1 net
- * (GPIO4_A2) with the RTL8111H reset - one GPIO, two consumers. */
+/* M.2 KEY-M slot (PCIe2.0 wiring), PCIE20_2 pads. */
 &pcie2x1l1 {
-	/* M.2 KEY-M(PCIE20)槽:PERST 与 RTL8111H 共用一根线(经 22R 扇出),
-	 * GPIO 归属让给 l2(焊死的 RTL8111H)——两个节点同挂 reset-gpios 时
-	 * 后探测者 -EBUSY,2026-10-19 实测 fe190000 "resource init failed"
-	 * 直接杀死板载网卡;l1 不挂 gpio,物理线上由 l2 驱动同样覆盖本槽。 */
+
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
 };
 
-/* EVT: PCIE20_0 -> RTL8111H PCIe GbE, RJ45#2 with PoE (carrier sheets 22/23).
- * PERST proven by netlist join: carrier "ETH_RST" = SODIMM pin 223 = SoC
- * PCIE30X1_1_PERSTN_M1 = GPIO4_A2 (ball AM29), reused as the NIC reset.
- * r8169 binds via PCI ID out of the box. */
+/* RTL8111H PCIe GbE (RJ45#2). PERST = ETH_RST = SODIMM 219 = GPIO1_A6
+ * (board-proven). */
 &pcie2x1l2 {
-	reset-gpios = <&gpio4 RK_PA2 GPIO_ACTIVE_LOW>;
+	reset-gpios = <&gpio1 RK_PA6 GPIO_ACTIVE_HIGH>;
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
 
@@ -880,18 +872,15 @@
 
 
 
-/* EVT: M.2 KEY-M (PCIe3.0) slot wired to PCIE30 PORT0 as x2 (carrier sheet 19,
- * PCIE30X4_PERSTN_M1). Aggregation mode still trains an x2 device fine.
- * (PORT1 x2 nets PCIE0_TXx_M2 also reach this slot: it is a full x4 socket.) */
+/* M.2 KEY-M (PCIe3.0) slot, aggregation x4. */
 &pcie30phy {
     rockchip,pcie30-phymode = <PHY_MODE_PCIE_AGGREGATION>;
     status = "okay";
 };
 
 &pcie3x4 {
-	/* M.2 NVMe slot PERST# (J9 pin 50, via R253) = PCIE30X4_PERSTN_M1
-	 * = GPIO4_B6 (ball AJ27). */
-	reset-gpios = <&gpio4 RK_PB6 GPIO_ACTIVE_LOW>;
+	/* M.2 NVMe slot PERST# = GPIO4_B6. */
+	reset-gpios = <&gpio4 RK_PB6 GPIO_ACTIVE_HIGH>;
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
 };
