@@ -36,8 +36,10 @@
  *   GPIO3_C5 (218) FAN_TACH (fan tachometer input)
  *   GPIO3_D0 (230) BUZZER   (plain GPIO, no hardware PWM on this pin)
  *   GPIO1_D2 (106) WATCHDOG_EN (kept; feed line WDI was REMOVED in V0.1_BOM)
- *   GPIO1_D1 (108) VCC5V_SYS_EN (was watchdog RST_WDI before V0.1_BOM)
- *   GPIO1_D0 (104) HP_DET_L headset detect (was CODEC_RST before V0.1_BOM)
+ *   GPIO1_D0 (108) VCC5V_SYS_EN (was watchdog RST_WDI before V0.1_BOM)
+ *   GPIO1_D1 (104) HP_DET_L headset detect (was CODEC_RST before V0.1_BOM)
+ *   (ball map: F26=108=D0, F27=104=D1, F28=106=D2 - pins 104/108 were
+ *   swapped in an earlier revision of this comment)
  *   GPIO3_A2 (130) M2E_WIFI_DISABLE_N (new in V0.1_BOM)
  *   GPIO1_C4 (206) M2E_BT_DISABLE_N   (new in V0.1_BOM)
  *   GPIO3_B0 (216) M2B_PCIe_Reset (new in V0.1_BOM, mini-PCIE area)
@@ -234,6 +236,13 @@
 		rockchip,jack-det;
 	};
 
+	/* Carrier audio MCLK: X6 oscillator 24.576MHz direct to codec. */
+	audio_mclk: audio-mclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24576000>;
+	};
+
 	/* V0.1_BOM: codec is back to ES8311 (U75; the interim TLV320AIC3104
 	 * was dropped). Same buses as before: control on I2C2, data on I2S2,
 	 * MCLK from the dedicated 24.576MHz oscillator X6 - so no SoC mclkout.
@@ -248,7 +257,9 @@
 		rockchip,mclk-fs = <256>;
 		rockchip,cpu = <&i2s2_2ch>;
 		rockchip,codec = <&es8311>;
-		hp-det-gpio = <&gpio1 RK_PD0 GPIO_ACTIVE_LOW>;	/* TODO: verify polarity on board */
+		/* SODIMM 104 = SPI1_MOSI_M2 = GPIO1_D1 (not D0: balls F26/F27/F28
+		 * map 108/104/106 -> D0/D1/D2). */
+		hp-det-gpio = <&gpio1 RK_PD1 GPIO_ACTIVE_LOW>;	/* TODO: verify polarity on board */
 		pinctrl-names = "default";
 		pinctrl-0 = <&hp_det>;
 	};
@@ -842,7 +853,6 @@
 
 /* M.2 KEY-M slot (PCIe2.0 wiring), PCIE20_2 pads. */
 &pcie2x1l1 {
-
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
 };
@@ -1125,16 +1135,20 @@
 /* EVT I2C2 (1.8V domain, SODIMM): TLV320AIC3104 codec (sheet 25), M.2 KEY-E
  * I2C and M.2 (PCIe30) slot I2C. Pin group M4 per module net names
  * (I2C2_SCL_M4) - verify on first board. */
-&i2c2 {
+/* Codec control bus: carrier "I2C2" = SODIMM 232/234 = module nets
+ * I2C3_SCL_M0/I2C3_SDA_M0 (SoC G27/G29 = GPIO1_C1/C0). PROVEN 2026-10-20:
+ * es8311 NAK on &i2c2 (wrong controller); net-name carries no bus truth. */
+&i2c3 {
 	status = "okay";
-	pinctrl-names = "default";
-	pinctrl-0 = <&i2c2m4_xfer>;
 
 	es8311: es8311@18 {
 		compatible = "everest,es8311";
 		reg = <0x18>;
 		#sound-dai-cells = <0>;
-		/* MCLK fed by carrier oscillator X6 (24.576MHz) - no clocks refs. */
+		/* MCLK from carrier osc X6 (24.576MHz), not a SoC clock - the
+		 * driver requires a "mclk" anyway (devm_clk_get -ENOENT). */
+		clocks = <&audio_mclk>;
+		clock-names = "mclk";
 		status = "okay";
 	};
 };
@@ -1473,7 +1487,7 @@
 
 	headphone {
 		hp_det: hp-det {
-			rockchip,pins = <1 RK_PD0 RK_FUNC_GPIO &pcfg_pull_up>;
+			rockchip,pins = <1 RK_PD1 RK_FUNC_GPIO &pcfg_pull_up>;
 		};
 	};
 
@@ -1506,7 +1520,7 @@
 		/* GPIO1_C0-C7 */
 		"", "", "", "", "M2E_BT_DISABLE_N", "", "", "",
 		/* GPIO1_D0-D7 */
-		"HP_DET_L", "VCC5V_SYS_EN", "WATCHDOG_EN", "", "", "I2C0_INT", "", "";
+		"VCC5V_SYS_EN", "HP_DET_L", "WATCHDOG_EN", "", "", "I2C0_INT", "", "";
 };
 
 &gpio3 {
