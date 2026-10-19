@@ -346,20 +346,14 @@
 	};
 };
 
-&spi2 {
-	status = "okay";
-	pinctrl-names = "default";
-	pinctrl-0 = <&spi2m1_pins &spi2m1_cs0>;
-
-	canfd0: can@0 {
-		compatible = "microchip,mcp2518fd";
-		reg = <0>;
-		clocks = <&can40m>;
-		interrupt-parent = <&gpio4>;
-		interrupts = <RK_PB1 IRQ_TYPE_LEVEL_LOW>;
-		spi-max-frequency = <20000000>;
-	};
-};
+/* SPI2:RK806 PMIC(M2 组原生 CS0,rk3588-rk806-single.dtsi)独占。
+ * CAN(MCP2518FD,模块 U20,CS→R662→SPI2_CS0_M1 球=GPIO4_A7,网表实锤)
+ * 暂缓:2026-10-19 三轮上板实验结论——
+ *   ① can@0 抢 CS0 + M1 覆盖 M2 → PMIC SPI 瘫痪(rk806 全 0xFF)且 SD 被连带杀死;
+ *   ② cs-gpios=<0>,<GPIO> 混用(修复尝试)→ 内核在 rockchip-spi 探测处硬挂死;
+ *   ③ 移除 CAN 后(B 号)整板正常启动到桌面 —— 本文件即 B 号状态。
+ * CAN 复活方案(C 号,待做):两槽全 GPIO 片选(避开原生/GPIO 混用),
+ * RK806 的 M2-CS0 球与 CAN 的 A7 球都转 GPIO,cs-gpios 两条都写真 GPIO。 */
 
 /* EVT mini-PCIe additionally wires SPI0 (M3 pins) to the slot area for the
  * SX1261 LoRa (sheet 21) - optional, add &spi0 when the radio is brought up. */
@@ -851,7 +845,10 @@
  * Slot PERST# (J8 pin 50, via R241) shares the PCIE30X1_1_PERSTN_M1 net
  * (GPIO4_A2) with the RTL8111H reset - one GPIO, two consumers. */
 &pcie2x1l1 {
-	reset-gpios = <&gpio4 RK_PA2 GPIO_ACTIVE_LOW>;
+	/* M.2 KEY-M(PCIE20)槽:PERST 与 RTL8111H 共用一根线(经 22R 扇出),
+	 * GPIO 归属让给 l2(焊死的 RTL8111H)——两个节点同挂 reset-gpios 时
+	 * 后探测者 -EBUSY,2026-10-19 实测 fe190000 "resource init failed"
+	 * 直接杀死板载网卡;l1 不挂 gpio,物理线上由 l2 驱动同样覆盖本槽。 */
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
 	status = "okay";
 };
