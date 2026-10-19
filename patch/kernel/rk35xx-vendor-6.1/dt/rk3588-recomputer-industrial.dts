@@ -913,6 +913,17 @@
 	phy-mode = "rgmii";
 	clock_in_out = "output";
 
+	/* PHY nRST = U52.12 <- R493(0R) <- SoC GPIO1_A4 (module net
+	 * GMAC0_RSTN_L/3V3, symbol pin GPIO1_A4_D, ball B25). Devkit U-Boot/DTS
+	 * uses this ball as vcc3v3_pcie_clk regulator enable and leaves it LOW
+	 * at handoff -> PHY stuck in reset -> MDIO silent (error -19, no
+	 * "attached PHY" line). PROVEN on EVT: sysfs-driving GPIO1_A4 high +
+	 * rebinding rk_gmac-dwmac made the PHY answer at addr 0x1; link 1000M
+	 * FD, DHCP + ping OK. stmmac_mdio_reset releases it around MDIO bus
+	 * registration (snps,reset-gpios, same binding as armsom-aim7-io). */
+	snps,reset-gpios = <&gpio1 RK_PA4 GPIO_ACTIVE_LOW>;
+	snps,reset-delays-us = <0 20000 100000>;
+
 	pinctrl-names = "default";
 	pinctrl-0 = <&gmac0_miim
 		     &gmac0_tx_bus2
