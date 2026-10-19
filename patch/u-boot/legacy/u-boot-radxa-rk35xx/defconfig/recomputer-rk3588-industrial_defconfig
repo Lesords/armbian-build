@@ -7,7 +7,10 @@ CONFIG_SPL_LIBGENERIC_SUPPORT=y
 CONFIG_SYS_MALLOC_F_LEN=0x80000
 CONFIG_SPL_FIT_GENERATOR="arch/arm/mach-rockchip/make_fit_atf.sh"
 CONFIG_ROCKCHIP_RK3588=y
-CONFIG_ROCKCHIP_USB_BOOT=y
+# CONFIG_ROCKCHIP_USB_BOOT is not set
+# (EVT: USB_BOOT off — industrial 板不需要 U 盘启动;开启时首烧 env 无
+#  devtype/devnum,boot_from_udisk() 的 strcmp(env_get("devtype"),...) 空指针
+#  直接 Synchronous Abort(2026-10-19 实测,backtrace 见 board.c:271 防御 patch)
 CONFIG_ROCKCHIP_FIT_IMAGE=y
 CONFIG_ROCKCHIP_HWID_DTB=y
 CONFIG_USING_KERNEL_DTB_V2=y
