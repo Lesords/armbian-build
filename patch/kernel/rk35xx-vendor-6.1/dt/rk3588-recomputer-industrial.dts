@@ -981,6 +981,16 @@
 			regulator-off-in-suspend;
 		};
 	};
+};
+
+/* 载板 I2C(网名 I2C0_xxx_3V3 是幌子,与 UART0_TXD 实为 UART7 同款):
+ * SODIMM 物理落点 = SoC I2C4_M3 球(GPIO1_A3/A2,2026-10-20 实测定罪,
+ * 挂 i2c0 时整总线无 ACK)。挂件:AW35615@0x22、PCA9535@0x21。 */
+&i2c4 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c4m3_xfer>;
+
 	/* EVT: PCA9535 IO-expander (carrier sheet 30), address straps = 0x21.
 	 * Port map from the exported netlist (authoritative):
 	 *   P00-P02 = USER_LED_R/G/B, P03 = VCC3V3_SD_EN (board pull must keep
@@ -1003,14 +1013,6 @@
 			"CH344L_RST", "USB_HUB_Reset",			/* P10 P11 */
 			"5V_ISO_OUT_EN", "HP_CTL_H", "", "",		/* P12-P15 */
 			"", "ACT_LED";					/* P16 P17 */
-		status = "okay";
-	};
-
-	/* EVT carrier RTC (U81, sheet 31): on I2C0, INT feeds SYS_RESET via R495
-	 * (scheduled wake/reset feature) - no SoC interrupt line, timer-only. */
-	rtc_carrier: pcf8563-carrier@51 {
-		compatible = "nxp,pcf8563";
-		reg = <0x51>;
 		status = "okay";
 	};
 
@@ -1084,7 +1086,18 @@
             };
         };
 	};
+
+
+	/* 载板 RTC(U81 PCF8563,INT→SYS_RESET 定时复位)。此前挂 i2c0 无 ACK
+	 * 属总线挂错冤案(载板"I2C0"网名实为 SoC I2C4_M3);供电疑点
+	 * (VCC3V3_WD 经 R499)随本次上板一并复测。 */
+	rtc_carrier: pcf8563-carrier@51 {
+		compatible = "nxp,pcf8563";
+		reg = <0x51>;
+		status = "okay";
+	};
 };
+
 
 &i2c1 {
 	status = "okay";
