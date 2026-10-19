@@ -1024,6 +1024,16 @@
 			"5V_ISO_OUT_EN", "HP_CTL_H", "", "",		/* P12-P15 */
 			"", "ACT_LED";					/* P16 P17 */
 		status = "okay";
+
+		/* 2026-10-20 实测:USB hub(USB5744)需要以下两个 GPIO 同时为高才能
+		 * 正常上电/枚举(拉低=hub 复位/断电)。sysfs 手动拉高会导致非标上电
+		 * 序列(-71 EPROTO + USB 存储掉盘);hog 从 boot 阶段锁定输出高。 */
+		usb-hub-rst-hog {
+			gpio-hog;
+			gpios = <9 GPIO_ACTIVE_HIGH>;	/* P11 = line 9 = USB_HUB_Reset */
+			output-high;
+			line-name = "USB_HUB_Reset-hog";
+		};
 	};
 
 	usbc0: fusb302@22 {
@@ -1458,6 +1468,13 @@
 
 
 &pinctrl {
+	/* GPIO1_D0(SODIMM 104):实测必须拉高 USB5744 hub 才有电/能枚举
+	 * (原理图标 HP_DET_L 但实际控制 hub 供电链;hog 开机锁定输出高,
+	 * 与 PCA9535 P11 hog 配合确保 hub 从 boot 起就有干净的上电序列)。 */
+	hub-pwr-en {
+		rockchip,pins = <1 RK_PD0 RK_FUNC_GPIO &pcfg_pull_none>;
+	};
+
     fan {
 		fan_tach: fan-tach {
 			rockchip,pins = <3 RK_PC5 RK_FUNC_GPIO &pcfg_pull_up>;
@@ -1521,6 +1538,16 @@
 		"", "", "", "", "M2E_BT_DISABLE_N", "", "", "",
 		/* GPIO1_D0-D7 */
 		"VCC5V_SYS_EN", "HP_DET_L", "WATCHDOG_EN", "", "", "I2C0_INT", "", "";
+
+	/* VCC5V_SYS_EN(D0): 载板整个 5V/3.3V 电源域的总开关!
+	 * 拉低 = hub/PCA9535/CH344/全部载板外设断电。
+	 * 实测必须开机即输出高(2026-10-20 sysfs 验证,hog 固化)。 */
+	vcc5v-sys-en-hog {
+		gpio-hog;
+		gpios = <RK_PD0 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "VCC5V_SYS_EN-hog";
+	};
 };
 
 &gpio3 {
