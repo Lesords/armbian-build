@@ -809,23 +809,24 @@
 };
 
 
-// usb2.0 host1
-// &u2phy2 {
-//     status = "okay";
-// };
+/* usb2.0 host0: hub 上行 USB2 D+/D- = USB20_HOST0_DM_N/DP_P (sheet 17/06),
+ * 接 RK3588 u2phy2_host + usb_host0_ehci/ohci (fc800000/fc840000)。
+ * 不开 = hub 仅 USB3 SS 通,U盘能识别但键鼠(USB2 低/全速)全挂。 */
+&u2phy2 {
+    status = "okay";
+};
 
-// &u2phy2_host {
-//     // phy-supply = <&vcc5v0_usb_eth>;
-//     status = "okay";
-// };
+&u2phy2_host {
+    status = "okay";
+};
 
-// &usb_host0_ehci {
-//     status = "okay";
-// };
+&usb_host0_ehci {
+    status = "okay";
+};
 
-// &usb_host0_ohci {
-//     status = "okay";
-// };
+&usb_host0_ohci {
+    status = "okay";
+};
 
 // usb2.0 host2
 &u2phy3 {
