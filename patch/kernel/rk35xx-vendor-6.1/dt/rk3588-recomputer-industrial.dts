@@ -1046,6 +1046,8 @@
 	pca9535: pca9535@21 {
 		compatible = "nxp,pca9535";
 		reg = <0x21>;
+		gpio-controller;
+		#gpio-cells = <2>;   /* of_parse_own_gpio needs this or gpio-hog is silently skipped */
 		interrupt-parent = <&gpio1>;
 		interrupts = <RK_PD5 IRQ_TYPE_EDGE_FALLING>;	/* I2C0_INT, SODIMM 112 */
 		/* V0.1_BOM: DI/DO industrial IOs were dropped -
