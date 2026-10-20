@@ -424,8 +424,25 @@
  * CAN 复活方案(C 号,待做):两槽全 GPIO 片选(避开原生/GPIO 混用),
  * RK806 的 M2-CS0 球与 CAN 的 A7 球都转 GPIO,cs-gpios 两条都写真 GPIO。 */
 
-/* EVT mini-PCIe additionally wires SPI0 (M3 pins) to the slot area for the
- * SX1261 LoRa (sheet 21) - optional, add &spi0 when the radio is brought up. */
+/* EVT mini-PCIe (sheet 21) SPI wiring, netlist-verified 2026-10-20:
+ *   SoC SPI0_M3 (SODIMM 89 MOSI / 91 SCK / 93 MISO / 95 CS0, all _M3 group)
+ *   → U8 TXB0108 level shifter 1.8→3.3V (OE: R14 10K pull-up to VCC1V8 =
+ *   always enabled, no GPIO needed) → 22R series (R273-276) → mini-PCIE
+ *   slot U24 PCM pins (45 CLK / 47 DOUT / 49 DIN / 51 SYNC) for SX1261 LoRa.
+ *   SX1261 RST = GPIO2_B5 (SODIMM 211, via U8), BUSY = GPIO3_B4 (SODIMM 208,
+ *   via U8 + Q28 2SK3018 low-side gate TBD) - map these when bringing the
+ *   radio up; no DIO1 wire on the slot (polling mode only). */
+&spi0 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi0m3_pins>, <&spi0m3_cs0>;
+
+	spidev@0 {
+		compatible = "rockchip,spidev";
+		reg = <0>;
+		spi-max-frequency = <8000000>;
+	};
+};
 
 &spi1{
 	status = "disabled";
