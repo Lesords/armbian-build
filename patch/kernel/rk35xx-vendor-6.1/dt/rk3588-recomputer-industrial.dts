@@ -151,9 +151,32 @@
 	};
 
 
-	/* TODO(industrial): devkit drove the PCIe clock generator enable/clock
-	 * pins with GPIO1_A4 / GPIO4_B4; EVT PCIe clock-gen control pins TBD
-	 * (module sheet 18 "Generator") - regulators dropped until mapped. */
+	vcc3v3_pcie_clk: vcc3v3-pcie-clk-regulator {
+		regulator-boot-on;
+		regulator-always-on;
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3_pcie_clk";
+		enable-active-high;
+		gpio = <&gpio1 RK_PB2 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pcie30_clk_en>;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+	};
+
+	pcie_clk: pcie-clk-regulator {
+		enable-active-low;
+		gpio = <&gpio4 RK_PB4 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pcie30_clk>;
+		regulator-boot-on;
+		regulator-always-on;
+		compatible = "regulator-fixed";
+		regulator-name = "pcie_clk";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+	};
+
 
 	sdmmc_pwr: sdmmc-pwr {
 		compatible = "regulator-fixed";
@@ -1518,6 +1541,18 @@
 			rockchip,pins = <3 RK_PC5 RK_FUNC_GPIO &pcfg_pull_up>;
 		};
 	};
+
+    pcie30_ssd {
+        pcie30_clk_en: pcie30-clk-en {
+            u-boot,dm-pre-reloc;
+            rockchip,pins = <1 RK_PB2 RK_FUNC_GPIO &pcfg_pull_none>;
+        };
+
+        pcie30_clk: pcie30-clk {
+            u-boot,dm-pre-reloc;
+            rockchip,pins = <4 RK_PB4 RK_FUNC_GPIO &pcfg_pull_none>;
+        };
+    };
 
 	/* devkit usb-power pins (vcc5v0_usb_eth_en / usb_sys_en) removed:
 	 * TODO(industrial) EVT hub/VBUS enable pins from schematic. */
