@@ -264,6 +264,41 @@
 		pinctrl-0 = <&hp_det>;
 	};
 
+	/* Carrier LEDs (sheet 30 "KEY & LED & IIC to GPIO", netlist-traced):
+	 * ACT (D94 green): VCC3V3_SYS -> R484 1K -> D94 -> P17 direct - the
+	 * expander pin sinks the LED current, lights when P17 is LOW.
+	 * USER RGB (LED1 12-23C/R6GHBHC, common anode on VCC3V3_SYS): each
+	 * cathode via 2.2K into a 2SK3018 low-side FET (Q24/Q25/Q26), gates
+	 * via 1K from P00/P01/P02 - lights when the port pin is HIGH.
+	 * RGB left trigger-less so userspace owns /sys/class/leds/*:indicator. */
+	leds {
+		compatible = "gpio-leds";
+
+		led-act {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_HEARTBEAT;
+			gpios = <&pca9535 15 GPIO_ACTIVE_LOW>;	/* P17 = line 15 */
+			linux,default-trigger = "heartbeat";
+		};
+
+		led-user-r {
+			color = <LED_COLOR_ID_RED>;
+			function = LED_FUNCTION_INDICATOR;
+			gpios = <&pca9535 0 GPIO_ACTIVE_HIGH>;	/* P00 = line 0 */
+		};
+
+		led-user-g {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_INDICATOR;
+			gpios = <&pca9535 1 GPIO_ACTIVE_HIGH>;	/* P01 = line 1 */
+		};
+
+		led-user-b {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_INDICATOR;
+			gpios = <&pca9535 2 GPIO_ACTIVE_HIGH>;	/* P02 = line 2 */
+		};
+	};
 
 	/* EVT: no HDMI-In (hdmirx) circuitry on the industrial carrier -
 	 * reserved CMA block and hdmiin-sound removed accordingly. */
