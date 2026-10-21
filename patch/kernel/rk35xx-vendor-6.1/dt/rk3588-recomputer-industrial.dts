@@ -282,7 +282,12 @@
 		rockchip,codec = <&es8311>;
 		/* SODIMM 104 = SPI1_MOSI_M2 = GPIO1_D1 (not D0: balls F26/F27/F28
 		 * map 108/104/106 -> D0/D1/D2). */
-		hp-det-gpio = <&gpio1 RK_PD1 GPIO_ACTIVE_LOW>;	/* TODO: verify polarity on board */
+		hp-det-gpio = <&gpio1 RK_PD1 GPIO_ACTIVE_HIGH>;	/* jack DET closes to GND when unplugged */
+		hp-con-gpio = <&pca9535 11 GPIO_ACTIVE_HIGH>;	/* P13 = line 11, NOT 13 */
+		rockchip,audio-routing =
+			"Headphone", "DIFFERENTIAL OUT",
+			"AMIC", "Main Mic",
+			"AMIC", "Headset Mic";
 		pinctrl-names = "default";
 		pinctrl-0 = <&hp_det>;
 	};
@@ -1112,6 +1117,7 @@
 			output-high;
 			line-name = "USB_HUB_Reset-hog";
 		};
+
 	};
 
 	usbc0: fusb302@22 {
@@ -1574,7 +1580,6 @@
 	/* devkit usb-power pins (vcc5v0_usb_eth_en / usb_sys_en) removed:
 	 * TODO(industrial) EVT hub/VBUS enable pins from schematic. */
 
-	/* devkit pcie clock-gen pins removed: TODO(industrial) EVT mapping. */
 
 	usb-typec {
 		usbc0_int: usbc0-int {
@@ -1623,7 +1628,7 @@
 		/* GPIO1_A0-A7 */
 		"", "", "", "", "", "", "", "",
 		/* GPIO1_B0-B7 */
-		"", "", "", "", "M2E_PERST", "", "", "",
+		"", "", "PCIE30X4_CLKREQ_EN", "", "M2E_PERST", "", "", "",
 		/* GPIO1_C0-C7 */
 		"", "", "", "", "M2E_BT_DISABLE_N", "", "", "",
 		/* GPIO1_D0-D7 */
