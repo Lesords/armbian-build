@@ -1280,8 +1280,16 @@
 
 
 /* EVT: ES8311 removed - codec is TLV320AIC3104 on I2C2 (see above). */
+/* Carrier "I2C1" nets (I2C1_SCL/SDA_3V3, SODIMM 189/191) = SoC I2C7_M3
+ * (GPIO4_B2/B3, balls AK25/AM25 - module netlist, pull-ups R608/R609 on SoM).
+ * Sheet 21: feeds mini-PCIe slot SMBus (SCL/SDA pins) through SGM7222 (U25)
+ * analog switch, D1 throw; switch default ON (R62 pulls Q8 gate high ->
+ * ~OE low) with S pulled low by R64 (= D1/SoC side selected). Consumer:
+ * WM1302-class LoRa card EEPROM / module ID (sx1302_hal uses /dev/i2c-7). */
 &i2c7 {
-	status = "disabled";
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c7m3_xfer>;
 };
 
 &rkcif {
