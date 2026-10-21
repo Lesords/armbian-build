@@ -58,9 +58,10 @@
  * carrier PCF8563 on I2C0 @0x51 (INT -> SYS_RESET, scheduled reset).
  * V0.1_BOM: watchdog WDI line removed (only EN remains); debug CH343
  * now has its own dedicated Type-C connector J20 (no longer shared with OTG).
- * CH344L quad USB-UART (no DT node; driver question): UART1->RS485_1,
- * UART2->RS485_2 (both isolated TPT7487 + B0505S, DTR doubles as DE),
- * UART3->RS232_1 (SP3232), UART4 spare.
+ * CH344L quad USB-UART (no DT node; cdc_acm, /dev/ttyACM*): UART0->RS232_1
+ * (nets CH_TXD0/RXD0; CA-IS3742 + SP3232, isolated), UART1->RS485_1,
+ * UART2->RS485_2 (CA-IS3742?+TPT7487+B0505S; DTR pin has the WCH 4.7K
+ * pulldown = TNOW mode -> HARDWARE auto direction, no SW), UART3 spare.
  */
 
 / {
