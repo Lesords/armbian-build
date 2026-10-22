@@ -101,16 +101,18 @@
 		regulator-name = "vcc3v3_pcie_clk";
 		regulator-min-microvolt = <3300000>;
 		regulator-max-microvolt = <3300000>;
-		/* EVT: clock-generator control pins unproven - GPIO control
-		 * dropped; the pre-existing always-on below keeps it on. */
+		enable-active-high;
+		gpio = <&gpio1 RK_PB2 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pcie30_clk_en>;
 	};
 
 
 	pcie_clk: pcie-clk-regulator {
 		u-boot,dm-pre-reloc;
-		/* EVT: GPIO4_B4 is not the clock enable on this board - GPIO
-		 * control dropped (devkit comment about fixed.c polarity kept
-		 * below for reference in case a control pin is identified). */
+		gpio = <&gpio4 RK_PB4 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pcie30_clk>;
 		regulator-boot-on;
 		regulator-always-on;
 		compatible = "regulator-fixed";
@@ -380,7 +382,7 @@
 
 		pcie30_clk_en: pcie30-clk-en {
 			u-boot,dm-pre-reloc;
-			rockchip,pins = <1 RK_PA4 RK_FUNC_GPIO &pcfg_pull_none>;
+			rockchip,pins = <1 RK_PB2 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 
 		pcie30_clk: pcie30-clk {
