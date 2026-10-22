@@ -8,6 +8,7 @@
 /dts-v1/;
 
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/thermal/thermal.h>
 #include <dt-bindings/leds/common.h>
 #include <dt-bindings/pwm/pwm.h>
 #include <dt-bindings/pinctrl/rockchip.h>
@@ -499,45 +500,33 @@
 			type = "active";
 		};
 	};
+	/* Fix 2026-10-21: vendor cooling-maps pointed all map0..7 at fan0.
+	 * With rockchip,temp-trips the pwm-fan driver registers a system-monitor
+	 * notifier and never registers a cooling device, so those maps were dead
+	 * config - and the same-name merge silently REPLACED rk3588s.dtsi
+	 * map0..3, deleting the 85C target-trip CPU/GPU throttling (only the
+	 * 115C soc-crit shutdown was left). Restore the throttling maps; drop
+	 * the dead map4..7. Fan staging is unaffected - it runs on fan0's
+	 * own rockchip,temp-trips property, not on these maps. */
 	cooling-maps {
 		map0 {
-			trip = <&trip0>;
-			cooling-device = <&fan0 0 1>;
+			trip = <&target>;
+			cooling-device = <&cpu_l0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 			contribution = <1024>;
 		};
 		map1 {
-			trip = <&trip1>;
-			cooling-device = <&fan0 1 2>;
+			trip = <&target>;
+			cooling-device = <&cpu_b0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 			contribution = <1024>;
 		};
 		map2 {
-			trip = <&trip2>;
-			cooling-device = <&fan0 2 3>;
+			trip = <&target>;
+			cooling-device = <&cpu_b2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 			contribution = <1024>;
 		};
 		map3 {
-			trip = <&trip3>;
-			cooling-device = <&fan0 3 4>;
-			contribution = <1024>;
-		};
-		map4 {
-			trip = <&trip4>;
-			cooling-device = <&fan0 4 5>;
-			contribution = <1024>;
-		};
-		map5 {
-			trip = <&trip5>;
-			cooling-device = <&fan0 5 6>;
-			contribution = <1024>;
-		};
-		map6 {
-			trip = <&trip6>;
-			cooling-device = <&fan0 6 7>;
-			contribution = <1024>;
-		};
-		map7 {
-			trip = <&pcritical>;
-			cooling-device = <&fan0 7 8>;
+			trip = <&target>;
+			cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 			contribution = <1024>;
 		};
 	};
