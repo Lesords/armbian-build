@@ -1654,6 +1654,17 @@
 		"", "", "", "", "", "FAN_TACH", "", "",
 		/* GPIO3_D0-D7 */
 		"BUZZER", "", "", "", "", "", "", "";
+
+	/* BUZZER (SODIMM 230) 高有效, pad 复位默认输入+上拉 → 上电即响,
+	 * U-Boot SPL/proper 已拉低, 此处 hog 防止内核阶段回退。
+	 * gpio-hog 永久占用引脚, 用户态无法 gpioset —— 如需可控,
+	 * 可改为 gpio-leds(default-state=off → /sys/class/leds/)。 */
+	buzzer-mute-hog {
+		gpio-hog;
+		gpios = <RK_PD0 GPIO_ACTIVE_HIGH>;
+		output-low;
+		line-name = "BUZZER";
+	};
 };
 
 &gpio4 {

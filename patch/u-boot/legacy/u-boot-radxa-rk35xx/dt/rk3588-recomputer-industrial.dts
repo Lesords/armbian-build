@@ -121,6 +121,22 @@
 		regulator-max-microvolt = <3300000>;
 	};
 
+	/* 蜂鸣器 (ENET-RGMII-TXCLK / GPIO3_D0): 用 regulator-fixed
+	 * 仿 pcie_clk 的 GPIO_ACTIVE_LOW + boot-on 模式驱动低电平静音。
+	 * 这个配置管 proper 阶段; SPL 侧的静音由 rk_spl_board_init 裸 MMIO 覆盖。*/
+	buzzer_mute: buzzer-mute-regulator {
+		u-boot,dm-pre-reloc;
+		gpio = <&gpio3 RK_PD0 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&buzzer_gpio>;
+		regulator-boot-on;
+		regulator-always-on;
+		compatible = "regulator-fixed";
+		regulator-name = "buzzer_mute";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+	};
+
 	vcc5v0_usb_eth: vcc5v0-usb-eth-regulator {
 		u-boot,dm-pre-reloc;
 		compatible = "regulator-fixed";
@@ -375,6 +391,14 @@
 		sdmmc_pwr_en: sdmmc-pwr-en {
 			u-boot,dm-pre-reloc;
 			rockchip,pins = <1 RK_PB1 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
+	buzzer {
+		u-boot,dm-pre-reloc;
+		buzzer_gpio: buzzer-gpio {
+			u-boot,dm-pre-reloc;
+			rockchip,pins = <3 RK_PD0 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
 
