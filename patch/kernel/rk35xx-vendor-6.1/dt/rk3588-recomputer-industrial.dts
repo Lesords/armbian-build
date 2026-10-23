@@ -20,9 +20,9 @@
 #include "rk3588.dtsi"
 #include "rk3588-rk806-single.dtsi"
 #include "rk3588-linux.dtsi"
-/* TODO(industrial): EVT carrier - devkit camera dtsi not applicable.
- * EVT has 2x 4-lane MIPI CSI connectors on CSI0/CSI1 hosts (I2C1 control);
- * add sensor nodes once the camera module selection is known. */
+#include "rk3588-recomputer-industrial-cam.dtsi"
+#include "rk3588-recomputer-industrial-cam0-i2c2-m4.dtsi"
+#include "rk3588-recomputer-industrial-cam1-i2c7-m3.dtsi"
 
 /*
  * EVT SoC GPIO map (extracted from carrier sheet 06 "SODIMM 2/3" + module
@@ -1280,30 +1280,6 @@
 	status = "okay";
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c7m3_xfer>;
-};
-
-&rkcif {
-	status = "okay";
-};
-
-&rkcif_mmu {
-	status = "okay";
-};
-
-&rkisp0 {
-	status = "okay";
-};
-
-&isp0_mmu {
-	status = "okay";
-};
-
-&csi2_dphy0_hw {
-	status = "okay";
-};
-
-&csi2_dphy1_hw {
-	status = "okay";
 };
 
 &rockchip_suspend {
