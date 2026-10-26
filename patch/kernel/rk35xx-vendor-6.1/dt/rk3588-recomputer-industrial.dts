@@ -1108,6 +1108,13 @@
 			line-name = "USB_HUB_Reset-hog";
 		};
 
+		iso5v-en-hog {
+			gpio-hog;
+			gpios = <10 GPIO_ACTIVE_HIGH>;	/* P12 = line 10 = 5V_ISO_OUT_EN */
+			output-high;
+			line-name = "5V_ISO_OUT_EN-hog";
+		};
+
 	};
 
 	usbc0: fusb302@22 {
