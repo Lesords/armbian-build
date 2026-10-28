@@ -1660,3 +1660,10 @@
 		/* GPIO4_D0-D7 */
 		"", "", "", "", "", "", "", "";
 };
+
+/* SoC 内部看门狗: 外部看门狗 WDI 线已在 V0.1_BOM 移除(见头注释), 不可喂,
+ * 故启用 SoC dw-wdt 提供 /dev/watchdog (CONFIG_DW_WATCHDOG=y 已编译)。
+ * dw-wdt 仅在 /dev/watchdog 被打开后才启动, 默认关闭, 无上电复位风险。 */
+&wdt {
+	status = "okay";
+};
