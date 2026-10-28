@@ -704,9 +704,8 @@
 /********************** I2S **********************************/
 
 
-/* EVT: codec audio moved to I2S2 (sheet 25). I2S0 unused on EVT. */
 &i2s0_8ch {
-	status = "disabled";
+	status = "okay";
 	rockchip,playback-channels = <2>;
 	rockchip,capture-channels = <2>;
 	#sound-dai-cells = <0>;
