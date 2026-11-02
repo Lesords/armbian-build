@@ -206,7 +206,7 @@
 
         interrupt-parent = <&gpio3>;
 		interrupts = <RK_PC5 IRQ_TYPE_EDGE_BOTH>;
-		pulses-per-revolution = <2>;
+		pulses-per-revolution = <4>;	/* 4-pole fan: 4 tach pulses per rev (was 2, RPM read 2x too high) */
 		pinctrl-names = "default";
 		pinctrl-0 = <&fan_tach>;
 
