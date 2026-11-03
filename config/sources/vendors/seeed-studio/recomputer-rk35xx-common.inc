@@ -373,6 +373,55 @@ function post_family_tweaks__recomputer_usb_auto_mount() {
 	EOF
 }
 
+# Ethernet port LED configuration (link/activity style on both RJ45 ports).
+# Both PHYs keep their LED setup in volatile registers and have no EEPROM,
+# so the chosen style has to be re-applied at every boot:
+#   RJ45#2 RTL8111H (PCIe): r8168 led_select module parameter, applied when
+#     the driver loads (patch: kernel/rk35xx-vendor-6.1/002-r8168-*.patch).
+#   RJ45#1 MAE0621A (SoM, RTL8211F-register-compatible): LEDCR register
+#     written via MDIO ioctls, retried until the netdev appears.
+function post_family_tweaks__recomputer_eth_leds() {
+	if [[ "${SEEED_ETH_LED_ENABLE:-"${SEEED_DEFAULT_ENABLE:-"yes"}"}" == "no" ]]; then
+		display_alert "$BOARD" "Skipping ethernet LED config (SEEED_ETH_LED_ENABLE=no)" "info"
+		return 0
+	fi
+
+	display_alert "$BOARD" "Installing ethernet LED config" "info"
+
+	# RJ45#2: fixed LED mode 0x8222 (LED1=link, LED2=rx activity), applied
+	# by the r8168 driver at load/hw-init time. Inert on boards without
+	# a Realtek PCI NIC (module never loads).
+	mkdir -p "${SDCARD}/etc/modprobe.d"
+	cat > "${SDCARD}/etc/modprobe.d/r8168-led.conf" <<- EOF
+		# RTL8111H LED select: volatile IO reg 0x18, no EEPROM on board.
+		options r8168 led_select=0x8222
+	EOF
+
+	# RJ45#1: LEDCR 0xC360 (green=link+act, yellow=act, mode B) on the
+	# MAE0621A PHY, written over MDIO once the stmmac netdev exists.
+	install -d -m 0755 "${SDCARD}/usr/local/bin"
+	install -m 0755 "$SRC/packages/bsp/seeed/mdio-set-led.py" "${SDCARD}/usr/local/bin/mdio-set-led.py"
+
+	cat > "${SDCARD}/etc/systemd/system/led-rj451.service" <<- EOF
+		[Unit]
+		Description=RJ45#1 PHY LED config (MAE0621A LEDCR 0xC360)
+		ConditionPathExists=/sys/class/net/end1
+		After=systemd-modules-load.service
+
+		[Service]
+		Type=oneshot
+		ExecStart=/usr/bin/python3 /usr/local/bin/mdio-set-led.py
+		RemainAfterExit=yes
+		TimeoutStartSec=120
+
+		[Install]
+		WantedBy=multi-user.target
+	EOF
+
+	mkdir -p "${SDCARD}/etc/systemd/system/multi-user.target.wants"
+	ln -sf ../led-rj451.service "${SDCARD}/etc/systemd/system/multi-user.target.wants/led-rj451.service"
+}
+
 # Add /usr/sbin and /sbin to PATH for all users
 function post_family_tweaks__recomputer_add_sbin_to_path() {
 	display_alert "$BOARD" "Adding sbin directories to PATH" "info"

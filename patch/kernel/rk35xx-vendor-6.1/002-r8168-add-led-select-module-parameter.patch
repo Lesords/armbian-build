@@ -1,0 +1,49 @@
+From: armbian <build@armbian.com>
+Subject: [PATCH] r8168: add led_select module parameter
+
+The RTL8111H LED configuration lives in volatile IO register 0x18 and the
+chip has no EEPROM (nor a user-programmable OTP), so the power-on default
+(speed-style mapping, 0x0CA9) is restored at every reset. Realtek's own
+datasheet example decoding for the per-LED select fields is inconsistent,
+while the documented "fixed LED mode" values behave exactly as specified.
+
+This adds a module parameter that, when non-zero, writes the given value
+to IO register 0x18 at the end of rtl8168_hw_init(), i.e. at probe and
+after every later hardware re-init. Default 0 keeps the chip default, so
+shared kernels and other boards are unaffected.
+
+Used on reComputer Industrial RK3588 (RJ45#2, RTL8111H) with
+    options r8168 led_select=0x8222   # fixed mode: LED1=link, LED2=rx-act
+
+---
+--- a/drivers/net/ethernet/realtek/r8168/r8168_n.c
++++ b/drivers/net/ethernet/realtek/r8168/r8168_n.c
+@@ -484,6 +484,8 @@
+ static int eee_giga_lite = 0;
+ #endif
+ 
++static uint led_select = 0;
++
+ MODULE_AUTHOR("Realtek and the Linux r8168 crew <netdev@vger.kernel.org>");
+ MODULE_DESCRIPTION("RealTek RTL-8168 Gigabit Ethernet driver");
+ 
+@@ -511,6 +513,9 @@
+ module_param(s5_keep_curr_mac, int, 0);
+ MODULE_PARM_DESC(s5_keep_curr_mac, "Enable Shutdown Keep Current MAC Address.");
+ 
++module_param(led_select, uint, 0);
++MODULE_PARM_DESC(led_select, "LED select value written to chip IO register 0x18 (0 = keep chip default, e.g. 0x8222 = LED1 link / LED2 rx fixed mode).");
++
+ module_param(use_dac, int, 0);
+ MODULE_PARM_DESC(use_dac, "Enable PCI DAC. Unsafe on 32 bit PCI slot.");
+ 
+@@ -10753,6 +10758,9 @@
+               tp->HwPkgDet == 0x06))
+                 rtl8168_apply_firmware(tp);
+ #endif
++
++        if (led_select)
++                RTL_W16(tp, 0x18, (u16)led_select);
+ }
+ 
+ static void
