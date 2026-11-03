@@ -1,0 +1,22 @@
+diff --git a/cmd/download.c b/cmd/download.c
+index 5285013050a..c505bf22008 100644
+--- a/cmd/download.c
++++ b/cmd/download.c
+@@ -22,7 +22,16 @@ static int do_download(cmd_tbl_t *cmdtp, int flag,
+ 
+ 	/* Generic download */
+ #ifdef CONFIG_CMD_ROCKUSB
+-	run_command("rockusb 0 $devtype $devnum", 0);
++	/*
++	 * reComputer Industrial boots from SD (mmc1). The vendor rockusb
++	 * command refuses to expose the SD it booted from
++	 * ("Forbid to flash mmc 1(sdcard)"), which turns the recovery
++	 * switch into a rbrom reboot loop. Always enter the loader with
++	 * the eMMC (mmc0) as the default LUN - identical to the generic
++	 * path when booting from eMMC. Re-flashing the boot SD itself
++	 * stays a host-side job (the vendor guard keeps protecting it).
++	 */
++	run_command("rockusb 0 mmc 0", 0);
+ #endif
+ 	printf("Enter rockusb failed, fallback to bootrom...\n");
+ 	flushc();

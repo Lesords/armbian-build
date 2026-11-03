@@ -1,0 +1,21 @@
+diff --git a/arch/arm/mach-rockchip/boot_rkimg.c b/arch/arm/mach-rockchip/boot_rkimg.c
+index 729f1c96b0e..f32173ae1da 100644
+--- a/arch/arm/mach-rockchip/boot_rkimg.c
++++ b/arch/arm/mach-rockchip/boot_rkimg.c
+@@ -347,9 +347,13 @@ void setup_download_mode(void)
+ 			run_command("led blue on", 0);
+ 		}
+ 
+-#ifdef CONFIG_CMD_ROCKUSB
+-		vbus = rockchip_u2phy_vbus_detect();
+-#endif
++		/*
++		 * reComputer Industrial: the recovery switch IS the intent.
++		 * The BC1.2 charger-type gate rejects DCP chargers, hub
++		 * downstream ports and unlucky cable timing, sending a held
++		 * switch to the useless recovery-key branch instead of the
++		 * loader. Always honor the key; the loader waits for a host.
++		 */
+ 		if (vbus > 0) {
+ 			printf("%sentering download mode...\n",
+ 			       IS_ENABLED(CONFIG_CMD_ROCKUSB) ?
