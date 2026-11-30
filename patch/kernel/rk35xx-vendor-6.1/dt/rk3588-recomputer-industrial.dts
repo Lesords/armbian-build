@@ -29,7 +29,9 @@
  * netlist, pin numbers = SODIMM pins on the SoM connector):
  *   GPIO3_B1 (87)  TYPE-C CC controller (AW35615, FUSB302-compatible) INT, active low
  *   GPIO3_A7 (118) TYPEC5V_PWREN_H (Type-C VBUS source enable)
- *   GPIO3_A3 (124) HDMI1_TX_ON_H (enable strobe, name inherited from devkit)
+ *   GPIO3_A3 (124) HDMI1_TX_ON_H (devkit legacy name; actually gates Q16,
+ *               which sinks all 8 HDMI0 TMDS lines via 8x590R - held LOW
+ *               by &hdmi0 enable-gpios, ACTIVE_LOW)
  *   GPIO3_A4 (126) VCC3V3_SYS_EN (system 3V3 rail enable)
  *   GPIO3_A0 (127) M2E_BT_WAKE (M.2 E-key BT wake)
  *   GPIO3_A1 (128) M2M_ALERT  (M.2 M slot alert)
@@ -588,10 +590,24 @@
 &hdmi0 {
 	status = "okay";
 	cec-enable = "true";
-	/* No GPIO-switched HDMI power on the EVT carrier (no HDMI enable net in
-	 * the netlist; sheet 15 has only passives/ESD around the connector).
+	/* HDMI power on the EVT carrier is not SoC-GPIO switched: VDD_3V3_HDMI
+	 * / VDD_5V0_HDMI_CON come from U16/U17 SY6280 gated by MOD_SLEEP*_3V3
+	 * (SoC GPIO0_B2 via Q37 level-shift, default-on via R18 pull-up).
+	 * The one HDMI GPIO on sheet 15 is SODIMM 124 (HDMI1_TX_ON_H, devkit
+	 * legacy name): it gates Q16 (N-FET) sinking all 8 HDMI0 TMDS lines
+	 * through 8x590R - physically HIGH = TMDS clamped.
+	 * Wired into enable-gpios as ACTIVE_LOW on purpose: the dw_hdmi_qp
+	 * glue drives logical 1 in TMDS mode / 0 in FRL mode (encoder_enable,
+	 * dw_hdmi_qp-rockchip.c), so ACTIVE_LOW = pad LOW while TMDS runs =
+	 * Q16 off. Copying the devkit's ACTIVE_HIGH here would drive the pad
+	 * HIGH on every modeset and clamp the TMDS pairs (black screen) -
+	 * that polarity suits power-enable circuits, not this clamp FET.
+	 * Side effect of declaring enable-gpios at all: it lifts the glue's
+	 * mode->clock > 600000 MODE_BAD gate - which is why Seeed BSP DTSes
+	 * carry the property even where the pin is unrouted.
 	 * devkit's enable-gpios (GPIO4_B1) removed - GPIO4_B1 is the CAN INT
 	 * on EVT and must not be toggled by HDMI. */
+	enable-gpios = <&gpio3 RK_PA3 GPIO_ACTIVE_LOW>;
 	ddc-i2c-scl-high-time-ns = <9625>;
 	ddc-i2c-scl-low-time-ns = <10000>;
 
