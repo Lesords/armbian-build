@@ -444,7 +444,7 @@
 &spi0 {
 	status = "okay";
 	pinctrl-names = "default";
-	pinctrl-0 = <&spi0m3_pins>, <&spi0m3_cs0>;
+	pinctrl-0 = <&spi0m3_pins>, <&spi0m3_cs0>, <&spi0m3_miso_nopull>;
 
 	spidev@0 {
 		compatible = "rockchip,spidev";
@@ -1558,6 +1558,14 @@
     fan {
 		fan_tach: fan-tach {
 			rockchip,pins = <3 RK_PC5 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
+
+	spi0 {
+		/* MISO 由 U8 TXB0108 弱持续驱动,vendor 组的 pull_up 会在低电平
+		 * 期间把线顶出 RC 斜坡(TXB 系列禁上下拉)→ 单独 pull-none。 */
+		spi0m3_miso_nopull: spi0m3-miso-nopull {
+			rockchip,pins = <3 RK_PD1 8 &pcfg_pull_none>;	/* spi0_miso_m3 */
 		};
 	};
 
