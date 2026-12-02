@@ -21,50 +21,57 @@
 #include "rk3588-rk806-single.dtsi"
 #include "rk3588-linux.dtsi"
 #include "rk3588-recomputer-industrial-cam.dtsi"
-#include "rk3588-recomputer-industrial-cam0-i2c2-m4.dtsi"
+#include "rk3588-recomputer-industrial-cam0-i2c3-m2.dtsi"
 #include "rk3588-recomputer-industrial-cam1-i2c7-m3.dtsi"
 
 /*
- * EVT SoC GPIO map (extracted from carrier sheet 06 "SODIMM 2/3" + module
- * netlist, pin numbers = SODIMM pins on the SoM connector):
+ * SoC GPIO map (SoM D4 v1.0), pin numbers = SODIMM pins on the SoM connector:
  *   GPIO3_B1 (87)  TYPE-C CC controller (AW35615, FUSB302-compatible) INT, active low
  *   GPIO3_A7 (118) TYPEC5V_PWREN_H (Type-C VBUS source enable)
- *   GPIO3_A3 (124) HDMI1_TX_ON_H (devkit legacy name; actually gates Q16,
- *               which sinks all 8 HDMI0 TMDS lines via 8x590R - held LOW
- *               by &hdmi0 enable-gpios, ACTIVE_LOW)
- *   GPIO3_A4 (126) VCC3V3_SYS_EN (system 3V3 rail enable)
- *   GPIO3_A0 (127) M2E_BT_WAKE (M.2 E-key BT wake)
- *   GPIO3_A1 (128) M2M_ALERT  (M.2 M slot alert)
- *   GPIO1_C6 (228) FAN_PWM  = PWM15_M2
- *   GPIO3_C5 (218) FAN_TACH (fan tachometer input)
- *   GPIO3_D0 (230) BUZZER   (plain GPIO, no hardware PWM on this pin)
+ *   GPIO2_C4 (124) HDMI1_TX_ON_H (devkit legacy name; gates Q16, which sinks
+ *               all 8 HDMI0 TMDS lines - held LOW by &hdmi0 enable-gpios,
+ *               ACTIVE_LOW)
+ *   (126)    unused (buck EN follows SYS_RESET via R481)
+ *   GPIO2_B4 (127) M2E_BT_WAKE
+ *   GPIO2_B5 (128) M2M_ALERT
+ *   GPIO3_B4 (130) M2E_WIFI_DISABLE_N
+ *   GPIO3_D0 (228) FAN_PWM  = PWM8_M2
+ *   GPIO3_C5 (218) FAN_TACH
+ *   GPIO4_C6 (230) BUZZER   (pad POR 默认下拉,上电不响;响:gpioset gpio4 22=1)
  *   GPIO1_D2 (106) WATCHDOG_EN (kept; feed line WDI was REMOVED in V0.1_BOM)
  *   GPIO1_D0 (108) VCC5V_SYS_EN (was watchdog RST_WDI before V0.1_BOM)
  *   GPIO1_D1 (104) HP_DET_L headset detect (was CODEC_RST before V0.1_BOM)
- *   (ball map: F26=108=D0, F27=104=D1, F28=106=D2 - pins 104/108 were
- *   swapped in an earlier revision of this comment)
- *   GPIO3_A2 (130) M2E_WIFI_DISABLE_N (new in V0.1_BOM)
- *   GPIO1_C4 (206) M2E_BT_DISABLE_N   (new in V0.1_BOM)
- *   GPIO3_B0 (216) M2B_PCIe_Reset (new in V0.1_BOM, mini-PCIE area)
+ *   GPIO1_D3 (110) SPI1_CS0_M2: SoM names pins 104/106/108/110/112 "SPI1_M2",
+ *               same balls as the GPIOs above; carrier still routes
+ *               HP_DET/WATCHDOG_EN/VCC5V_SYS_EN there
+ *   GPIO1_D5 (112) I2C0_INT (XL9535 interrupt; pin = SPI1_CS1_M2)
+ *   GPIO1_C4 (206) M2E_BT_DISABLE_N
+ *   GPIO3_B0 (216) M2B_PCIe_Reset (mini-PCIE area)
+ *   GPIO1_A6 (223) RTL8111H ETH_RST
  *   SUSCLK_32KHZ (210) = 32.768k from the SoM PCF8563 CLK_OUT (hardware
  *               driven, buffered by U22 to all M.2 slots - no SoC config)
- *   GPIO1_D5 (112) I2C0_INT (PCA9535 interrupt; pin = SPI1_CS1_M2)
- *   GPIO4_B1 (ball AL24, module) CAN INT# from MCP2518FD (active low)
- *   GPIO4_A2 (ball AM29, SODIMM 223) PCIE30X1_1_PERSTN_M1, reused by the
- *               carrier as RTL8111H ETH_RST (netlist join proven)
- *   POWER_EN_L (SODIMM 237) carrier power-hold into the SoM, active low
- *   CH344L is clocked by its own 8MHz crystal (X7, XI/XO) - no SoC clock.
- *   SPI0_M3 group (91/93/97) SX1261 LoRa on the mini-PCIe area (GPIO06-11)
- * Module GbE: U52 PHY (MAE0621A-Q3I) on RGMII to GMAC0 - enabled below
+ *   GPIO4_B1 (ball AL24, module) CAN INT# from the MCP2518FD (active low):
+ *               on the MODULE (U18), SPI4_M2 (GPIO1_A0-A3, native CS0);
+ *               CAN_TX/RX leave via SODIMM 143/145 to the carrier TPT71044.
+ *               Carrier isolated 5V held ON by the XL9535 line-4 hog.
+ *   Module GbE: U52 PHY (MAE0621A-Q3I) on RGMII to GMAC0 - enabled below
  * (MDIO 0x1, rgmii, delays from strap decode; tune tx/rx_delay on board).
  * RTCs: SoM PCF8563 on I2C6_M0 @0x51 (32K source, INT=ball L30);
- * carrier PCF8563 on I2C0 @0x51 (INT -> SYS_RESET, scheduled reset).
- * V0.1_BOM: watchdog WDI line removed (only EN remains); debug CH343
- * now has its own dedicated Type-C connector J20 (no longer shared with OTG).
+ * carrier PCF8563 on I2C5_M2 @0x51 (INT -> SYS_RESET).
+ * I2C buses (SODIMM pin -> SoC controller):
+ *   185/187 "carrier I2C0" = I2C5_M2 (XL9535, AW35615, carrier RTC)
+ *   232/234 "carrier I2C2" = I2C4_M4 (ES8311)
+ *   213/215 "carrier cam0" = I2C3_M2 (IMX708)
+ *   189/191 "carrier I2C1" = I2C7_M3 (mini-PCIe SMBus, cam1)
+ * M.2 E-key BT PCM: I2S3 (SODIMM 193/195/197/199, GPIO3_A1-A4; 载板网名 I2S0_*)
+ * LoRa SX1261: SPI0_M3 (91/93/97); RST = GPIO3_A0 (211), BUSY = GPIO1_C5 (208)
+ * POWER_EN_L (SODIMM 237) carrier power-hold into the SoM, active low.
+ * CH344L is clocked by its own 8MHz crystal (X7, XI/XO) - no SoC clock.
  * CH344L quad USB-UART (no DT node; cdc_acm, /dev/ttyACM*): UART0->RS232_1
  * (nets CH_TXD0/RXD0; CA-IS3742 + SP3232, isolated), UART1->RS485_1,
  * UART2->RS485_2 (CA-IS3742?+TPT7487+B0505S; DTR pin has the WCH 4.7K
  * pulldown = TNOW mode -> HARDWARE auto direction, no SW), UART3 spare.
+ * SoM: LPDDR4X 8GB + 64GB eMMC (rkbin blob auto-detects). HW_ID = SARADC ch5.
  */
 
 / {
@@ -197,12 +204,10 @@
 	 * BT = UART0 (4-wire with RTS/CTS) + optional I2S0 for BT voice.
 	 * wlan-platdata nodes removed; add module-specific nodes once the
 	 * WiFi module selection is known. */
-	/* EVT fan (carrier sheet 31): PWM on GPIO1_C6 = PWM15_M2 (SODIMM 228),
-	 * tach on GPIO3_C5 (SODIMM 218). */
 	fan0: pwm-fan {
 		compatible = "pwm-fan";
 		#cooling-cells = <2>;
-		pwms = <&pwm15 0 50000 0>;
+		pwms = <&pwm8 0 50000 0>;
 		cooling-levels = <25 45 60 75 100 130 170 210 255>;
 		// cooling-levels = <0 255>;
 
@@ -413,9 +418,9 @@
 };
 
 
-/* EVT: CAN-FD controller MCP2518FD on SPI2_M1 (module sheet 18), isolated
- * transceiver on the carrier (sheet 28). 40MHz crystal (X7), INT# on
- * GPIO4_B1 (ball AL24, active-low, pulled up on-module by R661). */
+/* MCP2518FD CAN on the MODULE (U18): SPI = SPI4_M2 (GPIO1_A0-A3, native
+ * CS0), INT# = GPIO4_B1, CAN_TX/RX = SODIMM 143/145 to the carrier TPT71044.
+ * Carrier isolated 5V default OFF (R376) - raise XL9535 P04 before use. */
 &{/} {
 	can40m: can-40m {
 		compatible = "fixed-clock";
@@ -424,23 +429,26 @@
 	};
 };
 
-/* SPI2:RK806 PMIC(M2 组原生 CS0,rk3588-rk806-single.dtsi)独占。
- * CAN(MCP2518FD,模块 U20,CS→R662→SPI2_CS0_M1 球=GPIO4_A7,网表实锤)
- * 暂缓:2026-10-19 三轮上板实验结论——
- *   ① can@0 抢 CS0 + M1 覆盖 M2 → PMIC SPI 瘫痪(rk806 全 0xFF)且 SD 被连带杀死;
- *   ② cs-gpios=<0>,<GPIO> 混用(修复尝试)→ 内核在 rockchip-spi 探测处硬挂死;
- *   ③ 移除 CAN 后(B 号)整板正常启动到桌面 —— 本文件即 B 号状态。
- * CAN 复活方案(C 号,待做):两槽全 GPIO 片选(避开原生/GPIO 混用),
- * RK806 的 M2-CS0 球与 CAN 的 A7 球都转 GPIO,cs-gpios 两条都写真 GPIO。 */
+&spi4 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi4m2_pins>, <&spi4m2_cs0>;
 
-/* EVT mini-PCIe (sheet 21) SPI wiring, netlist-verified 2026-10-20:
- *   SoC SPI0_M3 (SODIMM 89 MOSI / 91 SCK / 93 MISO / 95 CS0, all _M3 group)
- *   → U8 TXB0108 level shifter 1.8→3.3V (OE: R14 10K pull-up to VCC1V8 =
- *   always enabled, no GPIO needed) → 22R series (R273-276) → mini-PCIE
- *   slot U24 PCM pins (45 CLK / 47 DOUT / 49 DIN / 51 SYNC) for SX1261 LoRa.
- *   SX1261 RST = GPIO2_B5 (SODIMM 211, via U8), BUSY = GPIO3_B4 (SODIMM 208,
- *   via U8 + Q28 2SK3018 low-side gate TBD) - map these when bringing the
- *   radio up; no DIO1 wire on the slot (polling mode only). */
+	can@0 {
+		compatible = "microchip,mcp2518fd";
+		reg = <0>;
+		clocks = <&can40m>;
+		interrupt-parent = <&gpio4>;
+		interrupts = <RK_PB1 IRQ_TYPE_LEVEL_LOW>;	/* CAN_INT# AL24 */
+		spi-max-frequency = <10000000>;
+		vdd-supply = <&vcc_3v3_s3>;
+		xceiver-supply = <&vcc_3v3_s3>;
+		status = "okay";
+	};
+};
+
+/* Mini-PCIe SX1261 LoRa: SPI0_M3 (SODIMM 89/91/93/95) → U8 TXS0108 → slot
+ * PCM pins; RST = GPIO3_A0 (211), BUSY = GPIO1_C5 (208); no DIO1 (polling). */
 &spi0 {
 	status = "okay";
 	pinctrl-names = "default";
@@ -607,7 +615,7 @@
 	 * carry the property even where the pin is unrouted.
 	 * devkit's enable-gpios (GPIO4_B1) removed - GPIO4_B1 is the CAN INT
 	 * on EVT and must not be toggled by HDMI. */
-	enable-gpios = <&gpio3 RK_PA3 GPIO_ACTIVE_LOW>;
+	enable-gpios = <&gpio2 RK_PC4 GPIO_ACTIVE_LOW>;
 	ddc-i2c-scl-high-time-ns = <9625>;
 	ddc-i2c-scl-low-time-ns = <10000>;
 
@@ -720,16 +728,17 @@
 /********************** I2S **********************************/
 
 
-&i2s0_8ch {
+/* M.2 E-key BT PCM: SODIMM 193/195/197/199 = GPIO3_A1-A4. Orphan node. */
+&i2s3_2ch {
 	status = "okay";
 	rockchip,playback-channels = <2>;
 	rockchip,capture-channels = <2>;
 	#sound-dai-cells = <0>;
 	pinctrl-names = "default";
-	pinctrl-0 = <&i2s0_lrck
-		     &i2s0_sclk
-		     &i2s0_sdi0
-		     &i2s0_sdo0>;
+	pinctrl-0 = <&i2s3_lrck
+		     &i2s3_sclk
+		     &i2s3_sdi
+		     &i2s3_sdo>;
 };
 
 /* EVT: TLV320AIC3104 data link. Only the M1 pin group exists for I2S2. */
@@ -943,8 +952,8 @@
 	status = "okay";
 };
 
-/* RTL8111H PCIe GbE (RJ45#2). PERST = ETH_RST = SODIMM 219 = GPIO1_A6
- * (board-proven). */
+/* RTL8111H PCIe GbE (RJ45#2). PERST = ETH_RST = GPIO1_A6 (ACTIVE_HIGH,
+ * board-proven). */
 &pcie2x1l2 {
 	reset-gpios = <&gpio1 RK_PA6 GPIO_ACTIVE_HIGH>;
 	vpcie3v3-supply = <&vcc3v3_pcie30_ssd>;
@@ -1030,11 +1039,10 @@
 };
 
 /************************PWM******************************/
-/* EVT: fan PWM on PWM15 mux group M2 (GPIO1_C6, SODIMM 228). */
-&pwm15 {
+&pwm8 {
     status = "okay";
     pinctrl-names = "active";
-    pinctrl-0 = <&pwm15m2_pins>;
+    pinctrl-0 = <&pwm8m2_pins>;
 };
 
 
@@ -1079,21 +1087,19 @@
 	};
 };
 
-/* 载板 I2C(网名 I2C0_xxx_3V3 是幌子,与 UART0_TXD 实为 UART7 同款):
- * SODIMM 物理落点 = SoC I2C4_M3 球(GPIO1_A3/A2,2026-10-20 实测定罪,
- * 挂 i2c0 时整总线无 ACK)。挂件:AW35615@0x22、PCA9535@0x21。 */
-&i2c4 {
+/* 载板 I2C(载板网名 "I2C0_xxx_3V3" 是幌子): SODIMM 185/187 = SoC I2C5_M2。
+ * 挂件:AW35615@0x22、XL9535@0x21、载板 PCF8563@0x51。 */
+&i2c5 {
 	status = "okay";
 	pinctrl-names = "default";
-	pinctrl-0 = <&i2c4m3_xfer>;
+	pinctrl-0 = <&i2c5m2_xfer>;
 
-	/* EVT: PCA9535 IO-expander (carrier sheet 30), address straps = 0x21.
-	 * Port map from the exported netlist (authoritative):
-	 *   P00-P02 = USER_LED_R/G/B, P03 = VCC3V3_SD_EN (board pull must keep
-	 *   SD powered before Linux probes the expander), P04 = 5V_ISO_OUT_CAN_EN,
-	 *   P05 = CAN_120R_EN, P06/P07 = RS485_1/2_120R_EN, P10 = CH344L_RST,
-	 *   P11 = USB_HUB_Reset (USB5744), P12/P13 = DI_1/2, P14/P15 = DO_1/2,
-	 *   P16 = NC, P17 = ACT_LED. */
+	/* XL9535QF24(寄存器级兼容 PCA9535),地址 strap = 0x21。
+	 * Port map (carrier sheet 30): P00-P02 = USER_LED_R/G/B,
+	 * P03 = VCC3V3_SD_EN, P04 = 5V_ISO_OUT_CAN_EN(hog 常开),
+	 * P05 = CAN_120R_EN, P06/P07 = RS485_1/2_120R_EN, P10 = CH344L_RST,
+	 * P11 = USB_HUB_Reset, P12 = 5V_ISO_OUT_EN, P13 = HP_CTL_H,
+	 * P14-P16 NC, P17 = ACT_LED. */
 	pca9535: pca9535@21 {
 		compatible = "nxp,pca9535";
 		reg = <0x21>;
@@ -1130,6 +1136,13 @@
 			line-name = "5V_ISO_OUT_EN-hog";
 		};
 
+		can-iso5v-en-hog {
+			gpio-hog;
+			gpios = <4 GPIO_ACTIVE_HIGH>;	/* P04 = line 4 = 5V_ISO_OUT_CAN_EN */
+			output-high;
+			line-name = "5V_ISO_OUT_CAN_EN-hog";
+		};
+
 	};
 
 	usbc0: fusb302@22 {
@@ -1140,10 +1153,12 @@
         pinctrl-names = "default";
         pinctrl-0 = <&usbc0_int>;
         vbus-supply = <&vcc5v0_typec>;
-	/* EVT Type-C CC controller is an AW35615 - register-compatible with
+	/* Type-C CC controller is an AW35615 - register-compatible with
 	 * FUSB302, driven by the fusb302 driver (same approach as the
 	 * rk3576 module devkit, same chip, same fcs,fusb302 binding @0x22).
-	 * On I2C0 (3V3 domain), INT# = CC_INT_L = GPIO3_B1. */
+	 * INT# = CC_INT_L = GPIO3_B1 (SODIMM 87). DVT: its I2C is actually
+	 * connected (EVT R71 DNP left it physically broken - autonomous mode
+	 * only); rides the same carrier bus (now &i2c5). */
         status = "okay";
 
 		ports {
@@ -1204,9 +1219,7 @@
 	};
 
 
-	/* 载板 RTC(U81 PCF8563,INT→SYS_RESET 定时复位)。此前挂 i2c0 无 ACK
-	 * 属总线挂错冤案(载板"I2C0"网名实为 SoC I2C4_M3);供电疑点
-	 * (VCC3V3_WD 经 R499)随本次上板一并复测。 */
+	/* 载板 RTC(U81,INT→SYS_RESET 定时复位)。 */
 	rtc_carrier: pcf8563-carrier@51 {
 		compatible = "nxp,pcf8563";
 		reg = <0x51>;
@@ -1238,14 +1251,11 @@
 	};
 };
 
-/* EVT I2C2 (1.8V domain, SODIMM): TLV320AIC3104 codec (sheet 25), M.2 KEY-E
- * I2C and M.2 (PCIe30) slot I2C. Pin group M4 per module net names
- * (I2C2_SCL_M4) - verify on first board. */
-/* Codec control bus: carrier "I2C2" = SODIMM 232/234 = module nets
- * I2C3_SCL_M0/I2C3_SDA_M0 (SoC G27/G29 = GPIO1_C1/C0). PROVEN 2026-10-20:
- * es8311 NAK on &i2c2 (wrong controller); net-name carries no bus truth. */
-&i2c3 {
+/* Codec control bus: SODIMM 232/234 = SoC I2C4_M4(载板网名 "I2C2" 是幌子)。 */
+&i2c4 {
 	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c4m4_xfer>;
 
 	es8311: es8311@18 {
 		compatible = "everest,es8311";
@@ -1303,6 +1313,12 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c7m3_xfer>;
 };
+
+/* HW_ID: SARADC ch5 板版本识别(100K/100K 分压)。解开启用:
+//&saradc {
+//	status = "okay";
+//};
+*/
 
 &rockchip_suspend {
 	compatible = "rockchip,pm-rk3588";
@@ -1624,17 +1640,17 @@
 
 
 
-/* Control-pin names from the EVT schematic GPIO map (see header comment).
+/* Control-pin names from the DVT schematic GPIO map (see header comment).
  * Informational only - pins consumed by drivers (resets, interrupts) keep
  * their consumers; gpioinfo shows both. */
 &gpio1 {
 	gpio-line-names =
 		/* GPIO1_A0-A7 */
-		"", "", "", "", "", "", "", "",
+		"", "", "", "", "", "", "ETH_RST", "",
 		/* GPIO1_B0-B7 */
 		"", "", "PCIE30X4_CLKREQ_EN", "", "M2E_PERST", "", "", "",
 		/* GPIO1_C0-C7 */
-		"", "", "", "", "M2E_BT_DISABLE_N", "", "", "",
+		"", "", "", "", "M2E_BT_DISABLE_N", "SX1261_BUSY", "", "",
 		/* GPIO1_D0-D7 */
 		"VCC5V_SYS_EN", "HP_DET_L", "WATCHDOG_EN", "", "", "I2C0_INT", "", "";
 
@@ -1649,40 +1665,44 @@
 	};
 };
 
+&gpio2 {
+	gpio-line-names =
+		/* GPIO2_A0-A7 */
+		"", "", "", "", "", "", "", "",
+		/* GPIO2_B0-B7 */
+		"", "", "", "", "M2E_BT_WAKE", "M2M_ALERT", "", "",
+		/* GPIO2_C0-C7 */
+		"", "", "", "", "HDMI1_TX_ON_H", "", "", "",
+		/* GPIO2_D0-D7 */
+		"", "", "", "", "", "", "", "";
+};
+
 &gpio3 {
 	gpio-line-names =
 		/* GPIO3_A0-A7 */
-		"M2E_BT_WAKE", "M2M_ALERT", "M2E_WIFI_DISABLE_N",
-		"HDMI1_TX_ON_H", "VCC3V3_SYS_EN", "", "", "TYPEC5V_PWREN",
+		"SX1261_RST", "I2S3_SCLK", "I2S3_LRCK", "I2S3_SDO", "I2S3_SDI",
+		"", "", "TYPEC5V_PWREN",
 		/* GPIO3_B0-B7 */
-		"M2B_PCIe_Reset", "TYPEC_CC_INT", "", "", "", "", "", "",
+		"M2B_PCIe_Reset", "TYPEC_CC_INT", "", "", "M2E_WIFI_DISABLE_N",
+		"", "", "",
 		/* GPIO3_C0-C7 */
 		"", "", "", "", "", "FAN_TACH", "", "",
 		/* GPIO3_D0-D7 */
-		"BUZZER", "", "", "", "", "", "", "";
-
-	/* BUZZER (SODIMM 230) 高有效, pad 复位默认输入+上拉 → 上电即响,
-	 * U-Boot SPL/proper 已拉低, 此处 hog 防止内核阶段回退。
-	 * gpio-hog 永久占用引脚, 用户态无法 gpioset —— 如需可控,
-	 * 可改为 gpio-leds(default-state=off → /sys/class/leds/)。 */
-	buzzer-mute-hog {
-		gpio-hog;
-		gpios = <RK_PD0 GPIO_ACTIVE_HIGH>;
-		output-low;
-		line-name = "BUZZER";
-	};
+		"FAN_PWM", "", "", "", "", "", "", "";
 };
 
 &gpio4 {
 	gpio-line-names =
 		/* GPIO4_A0-A7 */
-		"", "", "ETH_RST", "", "", "", "", "",
+		"", "", "PCIE30X1_1_PERSTN", "", "", "", "", "",
 		/* GPIO4_B0-B7 */
 		"", "CAN_INT", "", "", "", "", "M2_NVMe_PERST", "",
 		/* GPIO4_C0-C7 */
-		"", "", "", "", "", "", "", "",
+		"", "", "", "", "", "", "BUZZER", "",
 		/* GPIO4_D0-D7 */
 		"", "", "", "", "", "", "", "";
+
+	/* BUZZER: POR 默认下拉,上电不响。响:gpioset gpio4 22=1。 */
 };
 
 /* SoC 内部看门狗: 外部看门狗 WDI 线已在 V0.1_BOM 移除(见头注释), 不可喂,

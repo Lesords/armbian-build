@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 /*
  * reComputer Industrial RK3588, camera link 0:
- * J6 connector, sensor on I2C2 (M4), MIPI RX via csi2_dphy0
+ * J6 connector, sensor on I2C3 (M2), MIPI RX via csi2_dphy0
  * and mipi2_csi2 into rkcif_mipi_lvds2 / rkisp0_vir0.
  */
 
@@ -22,11 +22,11 @@
 	};
 };
 
-/* J6 camera I2C: SODIMM 213/215 = SoC I2C2_M4. */
-&i2c2 {
+/* J6 camera I2C: SODIMM 213/215 = SoC I2C3_M2. */
+&i2c3 {
 	status = "okay";
 	pinctrl-names = "default";
-	pinctrl-0 = <&i2c2m4_xfer>;
+	pinctrl-0 = <&i2c3m2_xfer>;
 	clock-frequency = <100000>;
 
 	/* imx708 before dw9817: the sensor probe releases the module reset
