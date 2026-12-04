@@ -123,6 +123,38 @@
 
 	/* BUZZER 在 GPIO4_C6(POR 默认下拉,上电不响),无需 mute。 */
 
+	/* SX1261_RST(SODIMM 211)/M2B_PCIe_Reset(216)经 TXB0108,SoC 内部弱上拉
+	 * 驱动不动转换芯片输入:U-Boot 起推挽输出拉高。内核不 claim 这两个 pad
+	 * (勿加 hog/driver),输出态原样带入内核,用户态 sysfs/libgpiod 接管。
+	 * M2B 高 = SX1302 保持复位(reset 脚本 1→0 释放)。 */
+	sx1261_rst_1v8: sx1261-rst-1v8-regulator {
+		u-boot,dm-pre-reloc;
+		regulator-boot-on;
+		regulator-always-on;
+		compatible = "regulator-fixed";
+		regulator-name = "sx1261_rst_1v8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		enable-active-high;
+		gpio = <&gpio3 RK_PA0 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&sx1261_rst_en>;
+	};
+
+	m2b_perst_1v8: m2b-perst-1v8-regulator {
+		u-boot,dm-pre-reloc;
+		regulator-boot-on;
+		regulator-always-on;
+		compatible = "regulator-fixed";
+		regulator-name = "m2b_perst_1v8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		enable-active-high;
+		gpio = <&gpio3 RK_PB0 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&m2b_perst_en>;
+	};
+
 	vcc5v0_usb_eth: vcc5v0-usb-eth-regulator {
 		u-boot,dm-pre-reloc;
 		compatible = "regulator-fixed";
@@ -376,6 +408,19 @@
 		sdmmc_pwr_en: sdmmc-pwr-en {
 			u-boot,dm-pre-reloc;
 			rockchip,pins = <1 RK_PB1 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
+	lora_rst {
+		u-boot,dm-pre-reloc;
+		sx1261_rst_en: sx1261-rst-en {
+			u-boot,dm-pre-reloc;
+			rockchip,pins = <3 RK_PA0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		m2b_perst_en: m2b-perst-en {
+			u-boot,dm-pre-reloc;
+			rockchip,pins = <3 RK_PB0 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
 
