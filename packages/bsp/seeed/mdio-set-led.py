@@ -11,8 +11,8 @@ This script writes the LED control register (extended page 0xd04, reg
 verifies the readback.  It retries for up to 90s because at boot the
 netdev may not exist yet when this unit starts.
 
-Target style 0xC360 (mode B, per-LED 5-bit fields [ACT|1000|-|100|10]):
-  green (LED1) = link at any speed, solid + activity blink
+Target style 0xC160 (mode B, per-LED 5-bit fields [ACT|1000|-|100|10]):
+  green (LED1) = link at any speed, solid
   yellow (LED2) = pure activity blink
 
 Exit status: 0 = applied and verified, 1 = still failing after 90s.
@@ -28,7 +28,7 @@ PHY_ADDR = 1
 PAGE_REG = 0x1F
 LEDCR_PAGE = 0xD04
 LEDCR_REG = 0x10
-LEDCR_VALUE = 0xC360
+LEDCR_VALUE = 0xC160
 DEFAULT_PAGE = 0x0A42
 
 SIOCGMIIREG = 0x8948

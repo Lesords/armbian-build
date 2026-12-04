@@ -388,23 +388,24 @@ function post_family_tweaks__recomputer_eth_leds() {
 
 	display_alert "$BOARD" "Installing ethernet LED config" "info"
 
-	# RJ45#2: fixed LED mode 0x8222 (LED1=link, LED2=rx activity), applied
-	# by the r8168 driver at load/hw-init time. Inert on boards without
-	# a Realtek PCI NIC (module never loads).
+	# RJ45#2: fixed LED mode 0x8222 (LED1=link -> green, LED2=rx -> yellow,
+	# per netlist U51.26=GRN/U51.25=YEL), applied by the r8168 driver at
+	# load/hw-init time. Inert on boards without a Realtek PCI NIC (module
+	# never loads).
 	mkdir -p "${SDCARD}/etc/modprobe.d"
 	cat > "${SDCARD}/etc/modprobe.d/r8168-led.conf" <<- EOF
 		# RTL8111H LED select: volatile IO reg 0x18, no EEPROM on board.
 		options r8168 led_select=0x8222
 	EOF
 
-	# RJ45#1: LEDCR 0xC360 (green=link+act, yellow=act, mode B) on the
-	# MAE0621A PHY, written over MDIO once the stmmac netdev exists.
+	# RJ45#1: LEDCR 0xC160 (green=any-speed link solid, yellow=act, mode B)
+	# on the MAE0621A PHY, written over MDIO once the stmmac netdev exists.
 	install -d -m 0755 "${SDCARD}/usr/local/bin"
 	install -m 0755 "$SRC/packages/bsp/seeed/mdio-set-led.py" "${SDCARD}/usr/local/bin/mdio-set-led.py"
 
 	cat > "${SDCARD}/etc/systemd/system/led-rj451.service" <<- EOF
 		[Unit]
-		Description=RJ45#1 PHY LED config (MAE0621A LEDCR 0xC360)
+		Description=RJ45#1 PHY LED config (MAE0621A LEDCR 0xC160)
 		ConditionPathExists=/sys/class/net/end1
 		After=systemd-modules-load.service
 
