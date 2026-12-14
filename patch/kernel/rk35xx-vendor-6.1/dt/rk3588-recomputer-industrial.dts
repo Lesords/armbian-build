@@ -356,14 +356,16 @@
 	no-sdio;
 	no-sd;
 	non-removable;
-	max-frequency = <150000000>;
+	max-frequency = <200000000>;
 	mmc-hs200-1_8v;
+	mmc-hs400-1_8v;
+	mmc-hs400-enhanced-strobe;
 	status = "okay";
 };
 
 
 &sdmmc {
-        max-frequency = <115000000>;
+        max-frequency = <200000000>;
         pinctrl-0 = <&sdmmc_clk &sdmmc_cmd &sdmmc_det &sdmmc_bus4>;
         pinctrl-names = "default";
         no-sdio;

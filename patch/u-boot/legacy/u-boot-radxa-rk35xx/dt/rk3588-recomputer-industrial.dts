@@ -365,7 +365,7 @@
 	disable-wp;
 	no-mmc;
 	no-sdio;
-	max-frequency = <115000000>;
+	max-frequency = <200000000>;
 	vmmc-supply = <&sdmmc_pwr>;
 	/* Delete cd-gpios (inherited from rk3588-u-boot.dtsi with wrong polarity):
 	 * U-Boot 2017's mmc_getcd() ignores non-removable and aborts mmc_init
