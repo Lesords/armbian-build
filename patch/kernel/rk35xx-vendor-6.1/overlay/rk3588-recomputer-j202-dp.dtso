@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * reComputer Industrial RK3588 (EVT module) on J202 carrier:
+ * enable DP output on the J202 DP connector (page 14) via the edp0
+ * controller over the shared HDMI0 channel (hdptxphy0).
+ *
+ * Hardware chain (schematic-verified):
+ *   - DP ML lanes  = HDMI0_TX0..TX3 pairs, SODIMM 63-77/81-83
+ *   - DP AUX       = HDMI_DDC_SCL/SDA, SODIMM 98/100 -> on-module U43
+ *                   SGM7222 switch -> SoC EDP_TX0_AUX balls (AG1/AG2)
+ *   - U43 select S = GPIO1_B1 (R651 100K pulldown: default = HDMI DDC);
+ *     hog it HIGH to route AUX. ~OE tied low via R345 0R (always on).
+ *   - HPD = SODIMM 96 (HDMI_TX0_HPD_M0), same pin as vendor evb2 edp2dp.
+ *
+ * Template: rk3588-evb2-lp4-v10-edp2dp.dts ("eDP to DP Board").
+ * Applying this overlay disables HDMI0 (same PHY/channel) - the two
+ * connectors on J202 share the DDC/AUX pair and must not be used together.
+ * Base DTS without this overlay stays HDMI (J202 and EVT carriers alike).
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/pinctrl/rockchip.h>
+
+/ {
+	fragment@0 {			/* generic DP connector: EDID via AUX, link training, HPD */
+		target-path = "/";
+		__overlay__ {
+			dp-con {
+				compatible = "dp-connector";
+				status = "okay";
+				port {
+					dp_con_in_edp0: endpoint {
+						remote-endpoint = <&edp0_out_dp_con>;
+					};
+				};
+			};
+		};
+	};
+
+	fragment@1 {			/* HDMI0 out of the way (shared hdptxphy0) */
+		target = <&hdmi0>;
+		__overlay__ { status = "disabled"; };
+	};
+	fragment@2 {
+		target = <&hdmi0_in_vp0>;
+		__overlay__ { status = "disabled"; };
+	};
+	fragment@3 {
+		target = <&hdmi0_sound>;
+		__overlay__ { status = "disabled"; };
+	};
+	fragment@4 {
+		target = <&route_hdmi0>;
+		__overlay__ { status = "disabled"; };
+	};
+
+	fragment@5 {			/* edp0 drives the DP connector */
+		target = <&edp0>;
+		__overlay__ {
+			/* HPD: SODIMM 96 -> module U61 (SN74LVC1G06 open-drain INVERTER)
+			 * -> SoC B26 (GPIO1_A5). hpd-gpios path: dual-edge GPIO interrupt
+			 * drives real hotplug events, and GPIO_ACTIVE_LOW cancels U61's
+			 * inversion (monitor HPD high reads LOW at the pad). Do not put
+			 * hdmim0_tx0_hpd in pinctrl-0 - the pin must stay free so the
+			 * gpiod request muxes it to GPIO input. */
+			hpd-gpios = <&gpio1 RK_PA5 GPIO_ACTIVE_LOW>;
+			#sound-dai-cells = <1>;
+			status = "okay";
+			ports {
+				port@1 {
+					reg = <1>;
+					edp0_out_dp_con: endpoint {
+						remote-endpoint = <&dp_con_in_edp0>;
+					};
+				};
+			};
+		};
+	};
+	fragment@6 {
+		target = <&edp0_in_vp0>;
+		__overlay__ { status = "okay"; };
+	};
+	fragment@7 {
+		target = <&route_edp0>;
+		__overlay__ {
+			status = "okay";
+			connect = <&vp0_out_edp0>;
+		};
+	};
+
+	fragment@8 {			/* EVT module only: U43 -> edp0 AUX on SODIMM 98/100 */
+		target = <&gpio1>;
+		__overlay__ {
+			dp-aux-sel {
+				gpio-hog; gpios = <RK_PB1 GPIO_ACTIVE_HIGH>;
+				output-high; line-name = "DP_AUX_SEL";
+			};
+		};
+	};
+
+	fragment@9 {			/* defuse es8311 reboot panic on non-EVT carriers:
+					 * probe half-completes (no codec on J202), leaving a NULL
+					 * component that es8311_i2c_shutdown derefs during
+					 * device_shutdown -> PID1 dies -> panic on EVERY reboot.
+					 * Keep the i2c client unregistered entirely. */
+		target = <&es8311>;
+		__overlay__ { status = "disabled"; };
+	};
+	fragment@10 {
+		target = <&es8311_sound>;
+		__overlay__ { status = "disabled"; };
+	};
+};
