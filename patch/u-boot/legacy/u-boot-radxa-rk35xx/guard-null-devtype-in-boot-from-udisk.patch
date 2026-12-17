@@ -1,0 +1,26 @@
+--- a/arch/arm/mach-rockchip/board.c
++++ b/arch/arm/mach-rockchip/board.c
+@@ -266,9 +266,12 @@
+ 	struct udevice *dev;
+ 	int devnum = -1;
+ 	char buf[32];
++	const char *env_devtype = env_get("devtype");
++	const char *env_devnum = env_get("devnum");
+ 
+ 	/* Booting priority: mmc1 > udisk */
+-	if (!strcmp(env_get("devtype"), "mmc") && !strcmp(env_get("devnum"), "1"))
++	if (env_devtype && env_devnum &&
++	    !strcmp(env_devtype, "mmc") && !strcmp(env_devnum, "1"))
+ 		return 0;
+ 
+ 	if (!run_command("usb start", -1)) {
+@@ -1412,7 +1415,8 @@
+ 		char *mtd_par_info = mtd_part_parse(NULL);
+ 
+ 		if (mtd_par_info) {
+-			if (memcmp(env_get("devtype"), "mtd", 3) == 0)
++			if (env_get("devtype") &&
++			    memcmp(env_get("devtype"), "mtd", 3) == 0)
+ 				env_update("bootargs", mtd_par_info);
+ 		}
+ 	}
