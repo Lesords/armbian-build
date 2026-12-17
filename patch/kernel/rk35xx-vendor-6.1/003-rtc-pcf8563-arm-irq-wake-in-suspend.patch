@@ -1,0 +1,56 @@
+From: armbian <build@armbian.com>
+Subject: [PATCH] rtc: pcf8563: arm the alarm IRQ as a wake source in suspend
+
+The driver marks itself wakeup-capable at probe but never arms the IRQ:
+freeze/mem suspend masks all device IRQs via suspend_device_irqs(), so the
+RTC alarm fires into a masked line and never wakes the system. Add the
+standard suspend/resume pair calling enable_irq_wake()/disable_irq_wake()
+guarded by device_may_wakeup().
+---
+--- a/drivers/rtc/rtc-pcf8563.c
++++ b/drivers/rtc/rtc-pcf8563.c
+@@ -17,6 +17,7 @@
+ #include <linux/rtc.h>
+ #include <linux/slab.h>
+ #include <linux/module.h>
++#include <linux/pm.h>
+ #include <linux/of.h>
+ #include <linux/err.h>
+ 
+@@ -589,6 +590,28 @@
+ };
+ MODULE_DEVICE_TABLE(i2c, pcf8563_id);
+ 
++static int __maybe_unused pcf8563_suspend(struct device *dev)
++{
++	struct i2c_client *client = to_i2c_client(dev);
++
++	if (device_may_wakeup(dev) && client->irq > 0)
++		return enable_irq_wake(client->irq);
++
++	return 0;
++}
++
++static int __maybe_unused pcf8563_resume(struct device *dev)
++{
++	struct i2c_client *client = to_i2c_client(dev);
++
++	if (device_may_wakeup(dev) && client->irq > 0)
++		disable_irq_wake(client->irq);
++
++	return 0;
++}
++
++static SIMPLE_DEV_PM_OPS(pcf8563_pm_ops, pcf8563_suspend, pcf8563_resume);
++
+ #ifdef CONFIG_OF
+ static const struct of_device_id pcf8563_of_match[] = {
+ 	{ .compatible = "nxp,pcf8563" },
+@@ -604,6 +627,7 @@
+ 	.driver		= {
+ 		.name	= "rtc-pcf8563",
+ 		.of_match_table = of_match_ptr(pcf8563_of_match),
++		.pm	= &pcf8563_pm_ops,
+ 	},
+ 	.probe_new	= pcf8563_probe,
+ 	.id_table	= pcf8563_id,
