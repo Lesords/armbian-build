@@ -13,6 +13,10 @@
 	model = "Seeed Studio reComputer Industrial RK3588";
 	compatible = "seeed,recomputer-industrial-rk3588", "rockchip,rk3588";
 
+	chosen {
+		u-boot,spl-boot-order = &sdhci, &sdmmc, "same-as-spl";
+	};
+
 	adc-keys {
 		compatible = "adc-keys";
 		io-channels = <&saradc 1>;
