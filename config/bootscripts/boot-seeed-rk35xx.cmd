@@ -78,6 +78,8 @@ setenv eeprom_dtb_matched "no"
 #   00A0 = RK3576 Devkit         72 6b 33 35 78 78 30 30 41 30  ("rk35xx"+"00A0")
 #   01A0 = RK3576 Module Dev Kit 72 6b 33 35 78 78 30 31 41 30  ("rk35xx"+"01A0")
 #   00B0 = RK3588 Devkit         72 6b 33 35 78 78 30 30 42 30  ("rk35xx"+"00B0")
+#   01B0 = RK3588 Industrial     72 6b 33 35 78 78 30 31 42 30  ("rk35xx"+"01B0")
+#   01B1 = RK3588 Industrial D4  72 6b 33 35 78 78 30 31 42 31  ("rk35xx"+"01B1")
 #
 # On magic/board-code mismatch (or a blank 0xFF chip) the default
 # ${fdtfile} stays in effect.
@@ -86,6 +88,7 @@ setenv eeprom_dtb_matched "no"
 # board hook (eeprom_i2c_bus / eeprom_i2c_addr).
 #   rk3576/rk3588 devkit: I2C4, 0x57 (on-board EEPROM)
 #   rk3576 module devkit: I2C2, 0x50 (on-module EEPROM)
+#   rk3588 industrial: I2C6, 0x50 (on-module EEPROM)
 test -n "${eeprom_i2c_bus}" || setenv eeprom_i2c_bus 4
 test -n "${eeprom_i2c_addr}" || setenv eeprom_i2c_addr 0x57
 if test "${eeprom_dtb_select}" = "on"; then
@@ -128,6 +131,11 @@ if test "${eeprom_dtb_select}" = "on"; then
 					setenv fdtfile "rockchip/rk3588-recomputer-rk3588-devkit.dtb"
 					setenv eeprom_dtb_matched "yes"
 					echo "Detected board: reComputer RK3588 Devkit, using DTB: ${fdtfile}"
+				# 01B0/01B1 (D5/D4) -> rk3588 industrial dtb
+				elif test "${code0}" = "0x30" && test "${code1}" = "0x31" && test "${code2}" = "0x42" && test "${code3}" = "0x30" -o "${code3}" = "0x31"; then
+					setenv fdtfile "rockchip/rk3588-recomputer-industrial.dtb"
+					setenv eeprom_dtb_matched "yes"
+					echo "Detected board: reComputer Industrial RK3588, using DTB: ${fdtfile}"
 				fi
 			fi
 		fi
