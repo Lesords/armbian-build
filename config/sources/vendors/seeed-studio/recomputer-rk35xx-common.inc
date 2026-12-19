@@ -586,6 +586,25 @@ function post_family_tweaks__recomputer_rk35xx_disable_armbian_hardware_optimize
 
 # Create armbianEnv.txt.dist at build time.
 # Protects against sed -i + power loss corruption.
+# First-run: GUI wizard off (holds the DRM master, gdm never starts); firstlogin on the debug UART only.
+function post_family_tweaks__recomputer_firstrun_console() {
+	if [[ -f "${SDCARD}/lib/systemd/system/armbian-firstrun-gui.service" ]]; then
+		chroot_sdcard systemctl --no-reload disable armbian-firstrun-gui.service 2> /dev/null || true
+	fi
+
+	local profile_hook="${SDCARD}/etc/profile.d/armbian-check-first-login.sh"
+	if [[ -f "${profile_hook}" ]]; then
+		printf '%s\n' \
+			'# First-login setup runs only on the debug UART (ttyFIQ0).' \
+			'[ "$(tty 2>/dev/null)" = "/dev/ttyFIQ0" ] || return' \
+			'[ -w /root/ -a -f /root/.not_logged_in_yet ] && bash /usr/lib/armbian/armbian-firstlogin' \
+			> "${profile_hook}"
+	fi
+
+	display_alert "$BOARD" "First-run setup: ttyFIQ0 shell firstlogin (wizard off)" "info"
+}
+
+
 function pre_umount_final_image__recomputer_armbianenv_backup() {
 	display_alert "$BOARD" "Creating armbianEnv.txt.dist fallback" "info"
 
